@@ -1,0 +1,41 @@
+# Map: Voice dictation (Wispr Flow-style)
+
+Label: wayfinder:map
+
+## Destination
+
+A buildable spec for a personal, English-only **Windows v1** of the core Dictation: Cleaned Text appears in any app within ~2 s of releasing the Trigger, using cloud speech-to-text and cloud cleanup, with an architecture Android (and later iOS) can reuse.
+
+## Notes
+
+- The user knows Python, Java and C#; open to learning Kotlin/Swift where a platform demands it.
+- Learning is part of the goal: every session explains the concepts behind a decision before asking the user to decide. Deeper study goes through `/teach` in a separate folder (e.g. `AFKeyboard-learning`), never this repo. The user types `/wait-what` when lost.
+- Use the terms in `GLOSSARY.md` (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion).
+- Hardware: Windows PC and an Android phone. No Mac, no iPhone.
+- v1 bar: daily use in any Windows app, ~2 s from Trigger release to Insertion, English only, good enough to prefer speaking over typing a paragraph.
+- Grilling tickets: call the Skill tool for "grilling" and "domain-modeling".
+
+## Decisions so far
+
+<!-- one line per resolved ticket: [title](issues/NN-slug.md): gist -->
+- [Which cloud speech-to-text providers fit?](issues/01-cloud-speech-to-text-providers.md): all cost under $1/month for personal use; Groq Whisper is cheapest, Deepgram has streaming; pick on measured latency.
+- [Which cloud LLMs fit the cleanup step?](issues/02-cloud-cleanup-llms.md): cost is negligible; latency is unmeasured; Gemini Flash-Lite can go from audio to Cleaned Text in one call.
+- [How does a Windows app capture a Trigger, record, and insert text?](issues/03-windows-trigger-recording-insertion.md): low-level keyboard hook for hold-to-talk; WASAPI WAV recording; clipboard-paste vs SendInput typing, both fail silently in admin windows.
+- [Which mobile constraints shape the architecture?](issues/04-mobile-constraints-on-architecture.md): Android keyboard can do the whole Dictation itself; iOS keyboards can't record at all; keep audio source and text sink separate and secrets off the device.
+
+## Not yet specified
+
+- Storing API keys safely on Windows (and later on the phone).
+- Failure behaviour: no network, silence, empty or garbage transcript, the focused window changing mid-Dictation.
+- Cleanup prompt design: what "clean" means for this user, how much rewriting is allowed.
+- Testing strategy for audio and Insertion (what can be automated, what stays manual).
+- The route from the Windows v1 to the Android map.
+
+## Out of scope
+
+- iOS build: no Mac or iPhone available (architecture must still not rule it out; see ticket 04).
+- Android build: gets its own map after this destination.
+- Extras: personal dictionary, snippets, voice commands, Dictation history, per-app tones.
+- Accounts, billing, app-store release.
+- Languages other than English.
+- On-device speech or cleanup models (possible later upgrade).

@@ -22,6 +22,7 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - [Which cloud LLMs fit the cleanup step?](issues/02-cloud-cleanup-llms.md): cost is negligible; latency is unmeasured; Gemini Flash-Lite can go from audio to Cleaned Text in one call.
 - [How does a Windows app capture a Trigger, record, and insert text?](issues/03-windows-trigger-recording-insertion.md): low-level keyboard hook for hold-to-talk; WASAPI WAV recording; clipboard-paste vs SendInput typing, both fail silently in admin windows.
 - [Which mobile constraints shape the architecture?](issues/04-mobile-constraints-on-architecture.md): Android keyboard can do the whole Dictation itself; iOS keyboards can't record at all; keep audio source and text sink separate and secrets off the device.
+- [Which speech-to-text and cleanup providers do we pick?](issues/05-pick-providers.md): two-step, upload-after first; shortlist Groq+Groq (default), Deepgram+Groq Llama, Gemini one-call for ticket 06 to measure.
 
 ## Not yet specified
 

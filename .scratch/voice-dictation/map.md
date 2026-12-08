@@ -23,11 +23,13 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - [How does a Windows app capture a Trigger, record, and insert text?](issues/03-windows-trigger-recording-insertion.md): low-level keyboard hook for hold-to-talk; WASAPI WAV recording; clipboard-paste vs SendInput typing, both fail silently in admin windows.
 - [Which mobile constraints shape the architecture?](issues/04-mobile-constraints-on-architecture.md): Android keyboard can do the whole Dictation itself; iOS keyboards can't record at all; keep audio source and text sink separate and secrets off the device.
 - [Which speech-to-text and cleanup providers do we pick?](issues/05-pick-providers.md): two-step, upload-after first; shortlist Groq+Groq (default), Deepgram+Groq Llama, Gemini one-call for ticket 06 to measure.
+- [Does the cloud pipeline hit 2 s with your voice?](issues/06-latency-prototype.md): yes: Deepgram Nova-3 + Groq gpt-oss-20b cleanup, median 1.05 s with upload-after (no streaming needed); Gemini one-call dropped for inventing sentences.
 
 ## Not yet specified
 
 - Storing API keys safely on Windows (and later on the phone).
-- Failure behaviour: no network, silence, empty or garbage transcript, the focused window changing mid-Dictation.
+- Failure behaviour: no network, silence (a muted mic made Gemini invent sentences, see ticket 06), empty or garbage transcript, the focused window changing mid-Dictation.
+- Speech-to-text accuracy: Deepgram gets some words wrong for this user; possible fixes include key terms / custom vocabulary and microphone quality.
 - Cleanup prompt design: what "clean" means for this user, how much rewriting is allowed.
 - Testing strategy for audio and Insertion (what can be automated, what stays manual).
 - The route from the Windows v1 to the Android map.

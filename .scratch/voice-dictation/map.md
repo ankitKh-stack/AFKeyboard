@@ -4,7 +4,7 @@ Label: wayfinder:map
 
 ## Destination
 
-A buildable spec for a personal, English-only **Windows v1** of the core Dictation: Cleaned Text appears in any app within ~2 s of releasing the Trigger, using cloud speech-to-text and cloud cleanup, with an architecture Android (and later iOS) can reuse.
+A buildable spec for a personal, English-only **Windows v1** of the core Dictation: Cleaned Text appears in any app within ~2 s of releasing the Trigger, using cloud speech-to-text and cloud cleanup, with an architecture Android (and later iOS) can reuse, and one that a backend can slot into before the app is shared with other people.
 
 ## Notes
 
@@ -14,6 +14,7 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - Hardware: Windows PC and an Android phone. No Mac, no iPhone.
 - v1 bar: daily use in any Windows app, ~2 s from Trigger release to Insertion, English only, good enough to prefer speaking over typing a paragraph.
 - Grilling tickets: call the Skill tool for "grilling" and "domain-modeling".
+- **Standing goal: the app will be shared with other people later** (invited users first, public later). This map builds a single-user v1 with direct API calls, but no decision here may make that harder: keep every provider call behind the `Pipeline/` seam, keep secrets out of the repo, and keep no audio after delivery. Never give the app to anyone else until a backend exists (see ticket 09).
 
 ## Decisions so far
 
@@ -26,10 +27,11 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - [Does the cloud pipeline hit 2 s with your voice?](issues/06-latency-prototype.md): yes: Deepgram Nova-3 + Groq gpt-oss-20b cleanup, median 1.05 s with upload-after (no streaming needed); Gemini one-call dropped for inventing sentences.
 - [Which Windows stack?](issues/07-windows-stack.md): C# on .NET 10 with WinForms (tray + overlay), NAudio, hand-written P/Invoke for hook/SendInput/clipboard, HttpClient; one project, personal .exe only.
 - [How does the Trigger feel?](issues/08-trigger-feel.md): hold Right Alt to talk, double-tap for Hands-free (2 min cap), Esc cancels, taps under 300 ms dropped; overlay pill with mic level, thinking and red error states.
+- [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md): direct calls to Deepgram and Groq behind one `Pipeline/` seam; keys in DPAPI via a settings window; cleanup prompt is one repo file embedded at build; a backend comes first in the later sharing map.
 
 ## Not yet specified
 
-- Storing API keys safely on Windows (and later on the phone).
+- Storing API keys safely on the phone (Windows is decided in ticket 09: DPAPI).
 - Failure behaviour (how errors are shown is decided in ticket 08; what to do about each is not): no network, silence (a muted mic made Gemini invent sentences, see ticket 06), empty or garbage transcript, the focused window changing mid-Dictation.
 - Speech-to-text accuracy: Deepgram gets some words wrong for this user; possible fixes include key terms / custom vocabulary and microphone quality.
 - Cleanup prompt design: what "clean" means for this user, how much rewriting is allowed.
@@ -41,6 +43,7 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - iOS build: no Mac or iPhone available (architecture must still not rule it out; see ticket 04).
 - Android build: gets its own map after this destination.
 - Extras: personal dictionary, snippets, voice commands, Dictation history, per-app tones.
+- Sharing the app with other people: its own later map, which **starts with a backend** (direct calls put keys on the device). Leanings for it are in [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md): full proxy, C# ASP.NET Core, invited users with per-user tokens first.
 - Accounts, billing, app-store release.
 - Languages other than English.
 - On-device speech or cleanup models (possible later upgrade).

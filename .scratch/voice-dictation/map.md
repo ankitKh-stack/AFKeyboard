@@ -31,17 +31,12 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 
 ## Not yet specified
 
-- Storing API keys safely on the phone (Windows is decided in ticket 09: DPAPI).
-- Failure behaviour (how errors are shown is decided in ticket 08; what to do about each is not): no network, silence (a muted mic made Gemini invent sentences, see ticket 06), empty or garbage transcript, the focused window changing mid-Dictation.
-- Speech-to-text accuracy: Deepgram gets some words wrong for this user; possible fixes include key terms / custom vocabulary and microphone quality.
-- Cleanup prompt design: what "clean" means for this user, how much rewriting is allowed.
-- Testing strategy for audio and Insertion (what can be automated, what stays manual).
-- The route from the Windows v1 to the Android map.
+<!-- all fog graduated into tickets 10-13 on 2026-12-08; add new patches here as they appear -->
 
 ## Out of scope
 
 - iOS build: no Mac or iPhone available (architecture must still not rule it out; see ticket 04).
-- Android build: gets its own map after this destination.
+- Android build: gets its own map after this destination. That map also owns storing API keys on the phone and the route from the Windows v1 to Android, so this map doesn't wait on them.
 - Extras: personal dictionary, snippets, voice commands, Dictation history, per-app tones.
 - Sharing the app with other people: its own later map, which **starts with a backend** (direct calls put keys on the device). Leanings for it are in [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md): full proxy, C# ASP.NET Core, invited users with per-user tokens first.
 - Accounts, billing, app-store release.

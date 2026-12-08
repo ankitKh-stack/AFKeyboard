@@ -24,6 +24,7 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - [Which mobile constraints shape the architecture?](issues/04-mobile-constraints-on-architecture.md): Android keyboard can do the whole Dictation itself; iOS keyboards can't record at all; keep audio source and text sink separate and secrets off the device.
 - [Which speech-to-text and cleanup providers do we pick?](issues/05-pick-providers.md): two-step, upload-after first; shortlist Groq+Groq (default), Deepgram+Groq Llama, Gemini one-call for ticket 06 to measure.
 - [Does the cloud pipeline hit 2 s with your voice?](issues/06-latency-prototype.md): yes: Deepgram Nova-3 + Groq gpt-oss-20b cleanup, median 1.05 s with upload-after (no streaming needed); Gemini one-call dropped for inventing sentences.
+- [Which Windows stack?](issues/07-windows-stack.md): C# on .NET 10 with WinForms (tray + overlay), NAudio, hand-written P/Invoke for hook/SendInput/clipboard, HttpClient; one project, personal .exe only.
 
 ## Not yet specified
 

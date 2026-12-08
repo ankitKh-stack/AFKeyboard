@@ -12,6 +12,10 @@ _Avoid_: Recording, session, voice input
 The user action that starts and ends a Dictation (for example holding a key or tapping a button).
 _Avoid_: Hotkey (one kind of Trigger, not the concept)
 
+**Hands-free**:
+A Dictation the user locks on with a double-tap of the Trigger, so they don't have to hold it; a single tap ends it.
+_Avoid_: Toggle mode, lock mode
+
 **Raw Transcript**:
 The text produced from speech before any AI cleanup.
 _Avoid_: Transcription, output

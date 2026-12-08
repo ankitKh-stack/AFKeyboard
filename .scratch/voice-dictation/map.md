@@ -28,6 +28,8 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 - [Which Windows stack?](issues/07-windows-stack.md): C# on .NET 10 with WinForms (tray + overlay), NAudio, hand-written P/Invoke for hook/SendInput/clipboard, HttpClient; one project, personal .exe only.
 - [How does the Trigger feel?](issues/08-trigger-feel.md): hold Right Alt to talk, double-tap for Hands-free (2 min cap), Esc cancels, taps under 300 ms dropped; overlay pill with mic level, thinking and red error states.
 - [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md): direct calls to Deepgram and Groq behind one `Pipeline/` seam; keys in DPAPI via a settings window; cleanup prompt is one repo file embedded at build; a backend comes first in the later sharing map.
+- [How can Deepgram get your words right more often?](issues/10-speech-to-text-accuracy.md): send 16 kHz mono raw WAV and a fixed `keyterm` list (only real accuracy lever, +$0.0013/min); request options only change formatting; A/B regional language code.
+- [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md): one retry then red pill; Raw Transcript if cleanup fails; silent audio never uploaded; clipboard fallback when focus changed or target is admin; failed audio kept in memory for tray "Retry last Dictation".
 
 ## Not yet specified
 

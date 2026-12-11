@@ -1,0 +1,60 @@
+# AFKeyboard
+
+A personal Windows voice dictation tray app. Hold **Right Alt**, speak, release, and Cleaned Text appears at the cursor of whatever app you're in, typically about 1.3 s after release.
+
+Speech goes to Deepgram (nova-3) for the Raw Transcript, then to Groq (`openai/gpt-oss-120b`) for cleanup: filler words removed, punctuation and formatting fixed. English only, one user, your own API keys.
+
+> **Personal build. Never share it:** it holds your API keys on the device.
+
+Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
+
+## Status
+
+- Done: tray app with Deepgram and Groq key settings, encrypted with DPAPI ([#1](https://github.com/ankitKh-stack/AFKeyboard/issues/1)).
+- In progress: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)).
+- Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
+
+## Requirements
+
+- Windows 10 or 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- Your own [Deepgram](https://deepgram.com) and [Groq](https://groq.com) API keys
+- Windows mic privacy set to allow desktop apps (Settings → Privacy & security → Microphone). If it's blocked, silence can produce made-up text.
+
+## Build and run
+
+```powershell
+dotnet run --project AFKeyboard
+```
+
+On first run with no keys, the settings window opens: paste both keys once. After that, use the tray icon to reopen it.
+
+```powershell
+dotnet test
+```
+
+Runs the offline xUnit tests. There's no CI, so run them before committing.
+
+```powershell
+dotnet publish AFKeyboard -c Release
+```
+
+Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`. Put a shortcut in the Startup folder (`shell:startup`) to launch it at sign-in. No installer, signing or auto-update.
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `Settings/KeyStore.cs` (DPAPI key storage) |
+| `AFKeyboard.Tests/` | xUnit tests; never ships |
+| `GLOSSARY.md` | Domain terms |
+| `.scratch/voice-dictation/` | Spec, design tickets, cleanup prompt, golden cleanup cases |
+| `docs/agents/` | Notes for coding agents (issue tracker, labels, domain docs) |
+
+As the spec lands, the app gains `Trigger/`, `Audio/`, `Pipeline/` and `Insertion/` folders. Only `Pipeline/` knows about Deepgram and Groq.
+
+## Privacy
+
+- API keys are encrypted with DPAPI (current Windows user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs.
+- Audio stays in memory only and is never written to disk. A failed Dictation's audio is kept until the next Dictation or app exit, so you can retry.
+- Each Dictation's audio is sent to Deepgram and its transcript to Groq.

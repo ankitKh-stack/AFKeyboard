@@ -11,6 +11,8 @@ namespace AFKeyboard;
 /// <summary>Runs the app from a tray icon; opens settings on first run when no keys are stored.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
+    private static readonly Color Red = Color.FromArgb(190, 40, 40), Amber = Color.FromArgb(160, 95, 0);
+
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
     private readonly NotifyIcon _icon;
     private readonly KeyboardHook _hook;
@@ -56,7 +58,7 @@ internal sealed class TrayApp : ApplicationContext
             {
                 case TriggerAction.StartRecording:
                     _recorder.Start();
-                    StartSound.Play();
+                    Sounds.PlayStart();
                     break;
                 case TriggerAction.Discard:
                     _ = DiscardAsync();
@@ -108,16 +110,25 @@ internal sealed class TrayApp : ApplicationContext
             var wav = await _recorder.StopAsync();
             var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
-            Trace.WriteLine($"AFKeyboard: pasting {result.CleanedText.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
-            await Inserter.InsertAsync(result.CleanedText);
+            if (result.Failure is { } failure)
+            {
+                Sounds.PlayError();
+                _pill.Message(FailureText(failure), Red);
+                return;
+            }
+            var text = result.CleanedText ?? result.RawTranscript;
+            Trace.WriteLine($"AFKeyboard: pasting {text.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
+            await Inserter.InsertAsync(text);
+            // After the paste, or the next tick's thinking state would replace it; not over a new Dictation started after an Esc meanwhile.
+            if (result.CleanedText is null && (_processing == processing || !_trigger.IsActive)) _pill.Message("Not cleaned", Amber);
         }
-        catch (OperationCanceledException) when (processing.IsCancellationRequested)
+        catch (Exception e) when (processing.IsCancellationRequested)
         {
-            Trace.WriteLine("AFKeyboard: Dictation cancelled");
+            Trace.WriteLine($"AFKeyboard: Dictation cancelled: {e.Message}");
         }
         catch (Exception e)
         {
-            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // ticket #5 turns these into pill messages
+            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the mic or the Insertion; tickets #6 and #7 tell the user
         }
         finally
         {
@@ -129,6 +140,15 @@ internal sealed class TrayApp : ApplicationContext
             }
         }
     }
+
+    private static string FailureText(PipelineFailure failure) => failure switch
+    {
+        PipelineFailure.NoConnection => "No connection",
+        PipelineFailure.BadApiKey => "Check API key",
+        PipelineFailure.NothingHeard => "Didn't catch that",
+        PipelineFailure.ServiceError => "Speech service error",
+        _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
+    };
 
     private void ShowSettings()
     {

@@ -108,8 +108,8 @@ internal sealed class TrayApp : ApplicationContext
             var wav = await _recorder.StopAsync();
             var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
-            Typer.Type(result.CleanedText);
-            Trace.WriteLine($"AFKeyboard: inserted {result.CleanedText.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
+            Trace.WriteLine($"AFKeyboard: pasting {result.CleanedText.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
+            await Inserter.InsertAsync(result.CleanedText);
         }
         catch (OperationCanceledException) when (processing.IsCancellationRequested)
         {

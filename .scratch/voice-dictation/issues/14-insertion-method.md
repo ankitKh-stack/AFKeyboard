@@ -16,3 +16,7 @@ Decided with the user on 2026-12-11.
 - **Clipboard only for ticket 11's fallbacks** (focus changed, elevated window).
 - **No line breaks:** Insertion replaces any line break with a space, because a typed line break acts as Enter (it sends a Discord message early or runs a terminal command). The cleanup prompt never produces them anyway.
 - **Known risk:** editors that auto-close quotes and brackets (VS Code) may double a typed `"`. It's on the manual checklist. If it bites, switching to paste is a change inside `Insertion/` only.
+
+## Reversed: paste, not typing (2026-12-11)
+
+Typing failed in Windows 11 Notepad, one of the "Done means" apps. Notepad reads each injected character late, so a fast burst comes out as the first few characters and then one repeated character (`So ......`). Measured against Notepad: one `SendInput` burst, one call per character, 5 ms and 15 ms gaps, and virtual-key typing all garbled or dropped text; only a 30 ms gap per character worked, about 3 s per 100 characters. Paste worked every time. Decided with the user: Insertion now pastes and restores the clipboard. The paste is kept out of Win+V history and the cloud clipboard. Known risk: a target slower than 500 ms to read the clipboard would paste the old contents.

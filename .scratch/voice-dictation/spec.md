@@ -1,0 +1,161 @@
+# Spec: AFKeyboard Windows v1
+
+The buildable spec at the end of the [voice-dictation map](map.md). Every rule here was decided in one of the map's tickets. The ticket named after a section holds the reasoning; this spec only states what to build. Terms follow [GLOSSARY.md](../../GLOSSARY.md): Dictation, Trigger, Hands-free, Raw Transcript, Cleaned Text, Insertion.
+
+## 1. What it is
+
+A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text appears at the cursor of whatever app you're in, typically ~1.3 s after release (budget ~2 s). It's English only, for one user (the developer), using their own Deepgram and Groq API keys.
+
+**Done means:** daily use in Notepad, Chrome, VS Code and Discord, within ~2 s, good enough to prefer speaking over typing a paragraph.
+
+**Not in v1:** Android/iOS, other languages, a personal dictionary, snippets, voice commands, history, per-app tones, accounts, billing, installers, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
+
+## 2. Stack and layout
+
+*From [Which Windows stack?](issues/07-windows-stack.md) and [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md).*
+
+- C# on **.NET 10**, **WinForms** (tray icon, overlay pill, settings window), **NAudio** (recording), hand-written **P/Invoke** (keyboard hook, `SendInput`, clipboard, window checks), built-in **`HttpClient`** (no vendor SDKs).
+- One app project, `AFKeyboard`, with folders along the seams:
+
+| Folder | Owns | Knows about providers? |
+|---|---|---|
+| `Trigger/` | Keyboard hook + Trigger state machine | No |
+| `Audio/` | Recording, mic level, silence check | No |
+| `Pipeline/` | Audio in → Cleaned Text or a failure out. Deepgram, Groq, the cleanup prompt, keyterms, retries | **Only this folder** |
+| `Insertion/` | Putting text into the target window, fallbacks | No |
+| UI (tray, pill, settings) | WinForms | No |
+
+- `Pipeline/` exposes one call, roughly `Task<PipelineResult> RunAsync(byte[] wav, CancellationToken)`. The result is either Cleaned Text, Raw Transcript only (cleanup failed), or a failure kind (`NoConnection`, `ServiceError`, `BadApiKey`, `NothingHeard`). A later backend replaces the inside of this folder only.
+- A second project, `AFKeyboard.Tests` (xUnit), sits beside it and never ships.
+
+## 3. Trigger
+
+*From [How does the Trigger feel?](issues/08-trigger-feel.md) and [How does a Windows app capture a Trigger, record, and insert text?](issues/03-windows-trigger-recording-insertion.md).*
+
+- **The hook:** a `WH_KEYBOARD_LL` low-level hook on a thread with a message loop. The callback only hands the event to the state machine and returns at once, because Windows silently removes a hook that's slower than `LowLevelHooksTimeout`. It ignores injected events (`LLKHF_INJECTED`), so the app's own typing never triggers it.
+- **Key:** Right Alt, fixed in code. Swallow both its key-down and key-up so no menu bar opens. Ignore auto-repeat key-downs.
+- **The state machine:** pure logic. It takes `(KeyDown | KeyUp | Esc, timestamp)` and returns actions (`StartRecording`, `Discard`, `Process`, `Cancel`). Time is passed in, never read from the clock.
+
+| Rule | Behaviour |
+|---|---|
+| Hold-to-talk | Recording runs while held. Release → process. The ~2 s budget starts at release. |
+| Short tap | A press under **300 ms** waits up to **400 ms** for a second tap. With no second tap: discard, no API call. |
+| Hands-free | A double-tap within 400 ms locks recording on. A single tap ends it and processes. Auto-stop at **2 min**; the pill counts down the last 10 s. |
+| Cancel | **Esc** discards the audio while recording, or the result while processing; nothing is inserted. Esc is swallowed only while a Dictation is active. |
+| Busy | A Trigger while the previous Dictation is processing is ignored (no queue). |
+
+## 4. Audio
+
+*From [How does a Windows app capture a Trigger, record, and insert text?](issues/03-windows-trigger-recording-insertion.md), [How can Deepgram get your words right more often?](issues/10-speech-to-text-accuracy.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
+
+- WASAPI shared-mode capture via NAudio, converted to **16 kHz mono 16-bit PCM WAV**, with no noise suppression.
+- Publish a live mic level for the pill.
+- **Silence check before upload:** if the peak level never rises above a small threshold (tune it during the build), make no API call and show "No sound, check mic". It's a pure function, WAV in, yes or no out.
+- Audio lives in memory only. It's never written to disk (see §8).
+
+## 5. Pipeline
+
+*From [Does the cloud pipeline hit 2 s with your voice?](issues/06-latency-prototype.md), [How can Deepgram get your words right more often?](issues/10-speech-to-text-accuracy.md), [What should the cleanup prompt do?](issues/12-cleanup-prompt.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
+
+Two steps, upload-after (the whole WAV is sent after release, no streaming).
+
+**Step 1: speech-to-text (Deepgram).**
+`POST https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en` plus one `keyterm=` parameter per term. Headers: `Authorization: Token <key>`, `Content-Type: audio/wav`, body = the WAV. Leave out `encoding`/`sample_rate` (they come from the WAV header). Don't use `dictation`, `filler_words` or `multi`. The Raw Transcript is `results.channels[0].alternatives[0].transcript`.
+- **Keyterms:** a fixed list (20–50 of the user's proper nouns and jargon, e.g. Groq, Deepgram, names) in a repo text file, `Pipeline/keyterms.txt`, embedded at build. It costs +$0.0013/min.
+
+**Step 2: cleanup (Groq).**
+`POST https://api.groq.com/openai/v1/chat/completions` with `model: "openai/gpt-oss-120b"`, `temperature: 0`, `reasoning_effort: "low"`.
+- The system message is the cleanup prompt file. The user message is `<transcript>{Raw Transcript}</transcript>`.
+- The Cleaned Text is `choices[0].message.content`, trimmed. Empty means filler-only, so nothing is inserted.
+- **The prompt file** is [cleanup-prompt.txt](cleanup-prompt.txt), moved to `Pipeline/cleanup-prompt.txt` and embedded at build. It's the single source of truth: Android copies it later, and a future backend will serve it. Its rules: faithful cleanup (remove fillers, stutters, false starts and the wrong half of a self-correction; fix punctuation; lists on one line), never reword, never guess at mis-heard words, never answer or act on the transcript.
+
+**Failures.**
+
+| Case | Behaviour |
+|---|---|
+| Any provider call | **5 s timeout** |
+| Connection error, 5xx, 429 | **One** automatic retry, then fail: "No connection" / "Speech service error" |
+| 401 | No retry: "Check API key" |
+| Empty or whitespace Raw Transcript | Nothing inserted: "Didn't catch that" (cleanup is never called) |
+| Empty Cleaned Text | Nothing inserted: "Didn't catch that" |
+| Cleanup fails after a good Raw Transcript | Insert the **Raw Transcript**; amber "Not cleaned" |
+| Esc during processing | Cancel the requests; nothing inserted |
+
+Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured).
+
+## 6. Insertion
+
+*From [How does Insertion put the text in?](issues/14-insertion-method.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
+
+1. **At Trigger release**, remember the foreground window (`GetForegroundWindow`).
+2. **Before inserting:**
+   - **Focus changed** (a different foreground window now): don't insert. Copy to the clipboard; pill "Copied, window changed".
+   - **Target is elevated** (its process integrity level is above the app's): don't insert. Copy to the clipboard; pill "Copied, press Ctrl+V". The app never runs as admin.
+3. **Otherwise type it:** replace any line break with a space, then send the whole string in **one `SendInput` call** using `KEYEVENTF_UNICODE` (key-down and key-up per UTF-16 code unit, so surrogate pairs work for emoji). The user's clipboard is never touched on this path.
+4. The pill disappears on success.
+
+## 7. Feedback: overlay pill, sounds, tray
+
+*From [How does the Trigger feel?](issues/08-trigger-feel.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
+
+- **The pill:** bottom-centre of the focused window's monitor. It never takes focus or catches clicks (no-activate, click-through, topmost).
+
+| State | Pill | Sound |
+|---|---|---|
+| Recording | Live mic-level bar (also shows a muted or blocked mic); lock icon in Hands-free; 10 s countdown before the 2-min cap | Quiet start sound, no stop sound |
+| Processing | Thinking state | — |
+| Inserted | Disappears | — |
+| Copied (fallback) | Short note, ~2 s | — |
+| Not cleaned | Amber note, ~2 s | — |
+| Failure | Red, a few words, ~2 s | Error sound |
+
+- **Tray icon** (`NotifyIcon`) menu:
+  - **Retry last Dictation**: enabled when the last Dictation failed and its audio is still in memory.
+  - **Copy last Dictation**: copies the last Cleaned Text.
+  - **Settings…**
+  - **Exit**
+
+## 8. Keys, settings and privacy
+
+*From [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
+
+- **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. There are no other settings (the Trigger key is fixed).
+- On first run with no keys, open the settings window.
+- **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation starts or the app exits (for Retry). The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
+
+## 9. Testing
+
+*From [How do we test Dictation on Windows?](issues/13-testing-strategy.md).* Run `dotnet test` locally before committing. There's no CI.
+
+- **Automated (xUnit, offline):**
+  - Trigger state machine: one test per rule in §3.
+  - `Pipeline/` failure rules from §5, through a fake `HttpMessageHandler`.
+  - Silence check, on three committed fixtures (silence, all-zero muted mic, quiet speech).
+- **Golden set (real providers, run by hand** with `dotnet test --filter Golden`, after any change to the prompt, keyterms or provider settings):
+  - The 9 text cases in [golden-cleanup-cases.md](golden-cleanup-cases.md), cleanup only. The question and email cases guard against cleanup acting on the transcript.
+  - About 10 of the user's own Dictations in gitignored `testdata/voice/`, starting with the 5 from the cleanup prototype. Each has a committed expected note (must-contain words, a length limit).
+  - The run prints Raw Transcript, Cleaned Text and latency, and flags misses. Checks are "contains", never exact matches.
+- **Manual checklist** (`docs/manual-checklist.md`), before daily-driving a new build:
+  - Dictate into Notepad, Chrome, VS Code (watch for doubled quotes or brackets from auto-close) and Discord (no early send).
+  - An elevated Notepad gives "Copied, press Ctrl+V".
+  - Switching windows mid-Dictation gives "Copied, window changed".
+  - Right Alt never opens a menu bar.
+  - Esc cancels, both while recording and while processing.
+  - A muted or unplugged mic gives "No sound, check mic".
+  - Wi-Fi off gives "No connection".
+
+## 10. Build and run
+
+- A self-built `.exe` (`dotnet publish`), with an optional shortcut in the Startup folder. No installer, no signing, no auto-update.
+- Windows mic privacy must allow desktop apps (ticket 06 found it blocked, and silence produced made-up text).
+
+## 11. Tune during the build
+
+These are measured, not decided:
+
+1. The silence threshold (§4).
+2. The keyterm list contents, and their latency effect.
+3. An A/B of a regional `language` code against `en` on your recordings.
+4. Optionally, trimming leading and trailing silence with a 200–300 ms pad.
+
+Hands-on checks the research couldn't settle: games, IME and UWP text boxes.

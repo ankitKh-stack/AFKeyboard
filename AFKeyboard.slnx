@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AFKeyboard.Tests/AFKeyboard.Tests.csproj" />
+  <Project Path="AFKeyboard/AFKeyboard.csproj" />
+</Solution>

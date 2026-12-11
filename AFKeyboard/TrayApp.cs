@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AFKeyboard.Audio;
+using AFKeyboard.Feedback;
 using AFKeyboard.Insertion;
 using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
@@ -15,8 +16,11 @@ internal sealed class TrayApp : ApplicationContext
     private readonly KeyboardHook _hook;
     private readonly HttpClient _http = new(); // one for the app's lifetime, so connections stay warm
     private readonly Recorder _recorder = new();
-    private ApiKeys? _keys; // non-null while a Dictation is recording or processing
-    private bool _recording;
+    private readonly TriggerMachine _trigger = new();
+    private readonly Pill _pill = new();
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 50 }; // runs while a Dictation is active, so Trigger timeouts fire
+    private ApiKeys? _keys; // loaded when a Dictation starts
+    private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private SettingsForm? _settings;
 
     public TrayApp()
@@ -33,37 +37,83 @@ internal sealed class TrayApp : ApplicationContext
             Visible = true,
         };
 
-        _hook = new KeyboardHook(OnRightAlt);
+        _tick.Tick += (_, _) => OnTrigger(TriggerEvent.Tick);
+        _hook = new KeyboardHook(OnTrigger);
         if (_store.Load() is null) ShowSettings();
     }
 
-    // shortcut: plain hold-to-talk; short taps, Hands-free, Esc and the busy rule arrive with ticket #3.
-    private void OnRightAlt(bool pressed)
+    private void OnTrigger(TriggerEvent e)
     {
-        if (pressed)
+        if (e == TriggerEvent.KeyDown && !_trigger.IsActive)
         {
-            if (_keys is not null) return; // a Dictation is already running
             _keys = _store.Load();
             if (_keys is null) { ShowSettings(); return; }
-            try { _recorder.Start(); _recording = true; }
-            catch (Exception e) { _keys = null; Trace.WriteLine($"AFKeyboard: recording failed to start: {e}"); }
         }
-        else if (_recording)
+
+        foreach (var action in _trigger.Handle(e, Environment.TickCount64))
         {
-            _recording = false;
-            _ = ProcessAsync(_keys!);
+            switch (action)
+            {
+                case TriggerAction.StartRecording:
+                    _recorder.Start();
+                    StartSound.Play();
+                    break;
+                case TriggerAction.Discard:
+                    _ = DiscardAsync();
+                    break;
+                case TriggerAction.Process:
+                    _processing = new CancellationTokenSource();
+                    _ = ProcessAsync(_keys!, _processing);
+                    break;
+                case TriggerAction.Cancel:
+                    _processing?.Cancel();
+                    _processing = null; // its Finished must not end a Dictation started after the cancel
+                    break;
+            }
+        }
+
+        _hook.SwallowEsc = _trigger.IsActive;
+        _tick.Enabled = _trigger.IsActive;
+        UpdatePill();
+    }
+
+    private void UpdatePill()
+    {
+        switch (_trigger.State)
+        {
+            case TriggerState.Idle:
+                _pill.Clear();
+                break;
+            case TriggerState.Processing:
+                _pill.Thinking(Environment.TickCount64);
+                break;
+            default:
+                var now = Environment.TickCount64;
+                _pill.Recording(_recorder.Level, _trigger.State == TriggerState.HandsFree, Pill.SecondsLeft(_trigger.RecordingStartedAt, now));
+                break;
         }
     }
 
-    private async Task ProcessAsync(ApiKeys keys)
+    private async Task DiscardAsync()
+    {
+        try { await _recorder.StopAsync(); }
+        catch (Exception e) { Trace.WriteLine($"AFKeyboard: discarded a recording that had failed: {e.Message}"); }
+    }
+
+    private async Task ProcessAsync(ApiKeys keys, CancellationTokenSource processing)
     {
         var sinceRelease = Stopwatch.StartNew();
         try
         {
             var wav = await _recorder.StopAsync();
-            var result = await new DictationPipeline(_http, keys).RunAsync(wav, CancellationToken.None);
+            var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
+            processing.Token.ThrowIfCancellationRequested();
             Typer.Type(result.CleanedText);
             Trace.WriteLine($"AFKeyboard: inserted {result.CleanedText.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
+        }
+        catch (OperationCanceledException) when (processing.IsCancellationRequested)
+        {
+            Trace.WriteLine("AFKeyboard: Dictation cancelled");
         }
         catch (Exception e)
         {
@@ -71,7 +121,12 @@ internal sealed class TrayApp : ApplicationContext
         }
         finally
         {
-            _keys = null;
+            processing.Dispose();
+            if (_processing == processing)
+            {
+                _processing = null;
+                OnTrigger(TriggerEvent.Finished);
+            }
         }
     }
 
@@ -89,6 +144,8 @@ internal sealed class TrayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         _hook.Dispose();
+        _tick.Dispose();
+        _pill.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
         _settings?.Close();

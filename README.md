@@ -11,7 +11,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 ## Status
 
 - Done: tray app with Deepgram and Groq key settings, encrypted with DPAPI ([#1](https://github.com/ankitKh-stack/AFKeyboard/issues/1)).
-- In progress: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)).
+- Done: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)): hold Right Alt, speak, release; failures go to the debug log (view with DebugView).
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -48,10 +48,12 @@ Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`.
 | `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `Settings/KeyStore.cs` (DPAPI key storage) |
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
 | `GLOSSARY.md` | Domain terms |
-| `.scratch/voice-dictation/` | Spec, design tickets, cleanup prompt, golden cleanup cases |
+| `AFKeyboard/Trigger/` | Right Alt keyboard hook |
+| `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory |
+| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
+| `AFKeyboard/Insertion/` | Types Cleaned Text with `SendInput` |
+| `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
 | `docs/agents/` | Notes for coding agents (issue tracker, labels, domain docs) |
-
-As the spec lands, the app gains `Trigger/`, `Audio/`, `Pipeline/` and `Insertion/` folders. Only `Pipeline/` knows about Deepgram and Groq.
 
 ## Privacy
 

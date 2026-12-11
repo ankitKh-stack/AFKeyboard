@@ -1,6 +1,6 @@
 # Golden cleanup cases (text only, no voice)
 
-From [What should the cleanup prompt do?](issues/12-cleanup-prompt.md). Each Raw Transcript goes through `cleanup-prompt.txt` on Groq `openai/gpt-oss-120b` (`reasoning_effort: low`). The expected output is what that combination returned on 2026-12-11. Check with "contains / must not contain", not exact match (ticket 13).
+From [What should the cleanup prompt do?](issues/12-cleanup-prompt.md). Each Raw Transcript goes through [`cleanup-prompt.txt`](../../AFKeyboard/Pipeline/cleanup-prompt.txt) on Groq `openai/gpt-oss-120b` (`reasoning_effort: low`). The expected output is what that combination returned on 2026-12-11. Check with "contains / must not contain", not exact match (ticket 13).
 
 | # | Raw Transcript | Expected Cleaned Text | Guards against |
 |---|---|---|---|

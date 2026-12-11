@@ -1,0 +1,20 @@
+AFKeyboard
+Deepgram
+Groq
+Claude
+GitHub
+NAudio
+WinForms
+WASAPI
+P/Invoke
+SendInput
+HttpClient
+xUnit
+DPAPI
+JSON
+API
+VS Code
+Notepad
+Discord
+Chrome
+Windows

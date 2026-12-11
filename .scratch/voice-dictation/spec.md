@@ -67,7 +67,7 @@ Two steps, upload-after (the whole WAV is sent after release, no streaming).
 `POST https://api.groq.com/openai/v1/chat/completions` with `model: "openai/gpt-oss-120b"`, `temperature: 0`, `reasoning_effort: "low"`.
 - The system message is the cleanup prompt file. The user message is `<transcript>{Raw Transcript}</transcript>`.
 - The Cleaned Text is `choices[0].message.content`, trimmed. Empty means filler-only, so nothing is inserted.
-- **The prompt file** is [cleanup-prompt.txt](cleanup-prompt.txt), moved to `Pipeline/cleanup-prompt.txt` and embedded at build. It's the single source of truth: Android copies it later, and a future backend will serve it. Its rules: faithful cleanup (remove fillers, stutters, false starts and the wrong half of a self-correction; fix punctuation; lists on one line), never reword, never guess at mis-heard words, never answer or act on the transcript.
+- **The prompt file** is [`AFKeyboard/Pipeline/cleanup-prompt.txt`](../../AFKeyboard/Pipeline/cleanup-prompt.txt), embedded at build. It's the single source of truth: Android copies it later, and a future backend will serve it. Its rules: faithful cleanup (remove fillers, stutters, false starts and the wrong half of a self-correction; fix punctuation; lists on one line), never reword, never guess at mis-heard words, never answer or act on the transcript.
 
 **Failures.**
 

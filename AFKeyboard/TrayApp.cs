@@ -27,7 +27,7 @@ internal sealed class TrayApp : ApplicationContext
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private SettingsForm? _settings;
 
-    // What the tray can recover: in memory only, until the next Dictation starts or the app exits (spec §8).
+    // What the tray can recover: in memory only, until the next Dictation is processed or the app exits (spec §8).
     private (byte[] Wav, nint Target)? _failed;
     private string? _lastText;
 
@@ -66,8 +66,6 @@ internal sealed class TrayApp : ApplicationContext
             switch (action)
             {
                 case TriggerAction.StartRecording:
-                    _failed = null;
-                    _lastText = null;
                     _recorder.Start();
                     Sounds.PlayStart();
                     break;
@@ -75,6 +73,8 @@ internal sealed class TrayApp : ApplicationContext
                     _ = DiscardAsync();
                     break;
                 case TriggerAction.Process:
+                    _failed = null; // not at StartRecording: a stray tap or Esc must not lose them
+                    _lastText = null;
                     _processing = new CancellationTokenSource();
                     _ = ProcessAsync(_keys!, StopRecordingAsync(), Inserter.GetForegroundWindow(), _processing);
                     break;

@@ -121,7 +121,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 
 - **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. There are no other settings (the Trigger key is fixed).
 - On first run with no keys, open the settings window.
-- **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation starts or the app exits (for Retry). The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
+- **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation is processed or the app exits (for Retry); a stray tap or a recording cancelled with Esc doesn't clear it. The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
 
 ## 9. Testing
 

@@ -12,10 +12,10 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 
 - Done: tray app with Deepgram and Groq key settings, encrypted with DPAPI ([#1](https://github.com/ankitKh-stack/AFKeyboard/issues/1)).
 - Done: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)): hold Right Alt, speak, release.
-- Done: failure handling ([#5](https://github.com/ankitKh-stack/AFKeyboard/issues/5)): provider calls time out after 5 s, and a connection error, 5xx or 429 is retried once; the pill says why a provider failed. Details, and mic or Insertion errors, go to the debug log (view with DebugView). If only cleanup fails, the Raw Transcript is inserted.
+- Done: failure handling ([#5](https://github.com/ankitKh-stack/AFKeyboard/issues/5)): provider calls time out after 5 s, and a connection error, 5xx or 429 is retried once; the pill says why a provider failed. Details go to the debug log (view with DebugView). If only cleanup fails, the Raw Transcript is inserted.
 - Done: never upload silence ([#6](https://github.com/ankitKh-stack/AFKeyboard/issues/6)): if the recording's peak never rises above about -46 dBFS, or the mic fails, no API call is made and the pill says "No sound, check mic".
 - Done: Insertion fallbacks ([#7](https://github.com/ankitKh-stack/AFKeyboard/issues/7)): if another window has focus by the time the text is ready, or the target runs as admin, the text is left on the clipboard and the pill says so.
-- Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next recording starts or the app exits.
+- Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next Dictation starts or the app exits.
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements

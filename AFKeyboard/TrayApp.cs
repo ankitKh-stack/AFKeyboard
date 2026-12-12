@@ -27,7 +27,7 @@ internal sealed class TrayApp : ApplicationContext
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private SettingsForm? _settings;
 
-    // What the tray can recover: in memory only, until the next recording starts or the app exits (spec §8).
+    // What the tray can recover: in memory only, until the next Dictation starts or the app exits (spec §8).
     private (byte[] Wav, nint Target)? _failed;
     private string? _lastText;
 
@@ -129,8 +129,7 @@ internal sealed class TrayApp : ApplicationContext
             processing.Token.ThrowIfCancellationRequested();
             if (wav is null || !SilenceCheck.HasSound(wav)) // no API call, so silence can't become invented text
             {
-                Sounds.PlayError();
-                _pill.Message("No sound, check mic", Red);
+                ShowError("No sound, check mic");
                 return;
             }
             var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
@@ -138,8 +137,7 @@ internal sealed class TrayApp : ApplicationContext
             _failed = result.Failure is null ? null : (wav, target);
             if (result.Failure is { } failure)
             {
-                Sounds.PlayError();
-                _pill.Message(FailureText(failure), Red);
+                ShowError(FailureText(failure));
                 return;
             }
             var text = _lastText = result.CleanedText ?? result.RawTranscript;
@@ -160,8 +158,7 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception e)
         {
             Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the Insertion, e.g. another app holds the clipboard
-            Sounds.PlayError();
-            _pill.Message("Couldn't insert", Red);
+            ShowError("Couldn't insert");
         }
         finally
         {
@@ -185,14 +182,19 @@ internal sealed class TrayApp : ApplicationContext
         }
     }
 
+    private void ShowError(string text)
+    {
+        Sounds.PlayError();
+        _pill.Message(text, Red);
+    }
+
     private void CopyLast()
     {
         try { Inserter.Copy(_lastText!); }
         catch (ExternalException e) // another app holds the clipboard
         {
             Trace.WriteLine($"AFKeyboard: copy failed: {e}");
-            Sounds.PlayError();
-            _pill.Message("Couldn't copy", Red);
+            ShowError("Couldn't copy");
         }
     }
 

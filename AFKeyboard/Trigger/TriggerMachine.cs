@@ -1,9 +1,12 @@
 namespace AFKeyboard.Trigger;
 
-/// <summary>Finished: the host's processing of the Dictation ended (inserted, failed or cancelled).</summary>
-public enum TriggerEvent { KeyDown, KeyUp, Esc, Tick, Finished }
+/// <summary>
+/// Finished: the host's processing of the Dictation ended (inserted, failed or cancelled).
+/// Retry: the user asked to process the last failed Dictation's audio again.
+/// </summary>
+public enum TriggerEvent { KeyDown, KeyUp, Esc, Tick, Finished, Retry }
 
-public enum TriggerAction { StartRecording, Discard, Process, Cancel }
+public enum TriggerAction { StartRecording, Discard, Process, Cancel, Reprocess }
 
 public enum TriggerState { Idle, Held, WaitingForSecondTap, HandsFree, Processing }
 
@@ -44,6 +47,10 @@ public sealed class TriggerMachine
                 State = TriggerState.Held;
                 RecordingStartedAt = now;
                 actions.Add(TriggerAction.StartRecording);
+                break;
+            case (TriggerState.Idle, TriggerEvent.Retry):
+                State = TriggerState.Processing;
+                actions.Add(TriggerAction.Reprocess);
                 break;
             case (TriggerState.Held, TriggerEvent.KeyUp) when now - RecordingStartedAt >= ShortTapMs:
                 State = TriggerState.Processing;

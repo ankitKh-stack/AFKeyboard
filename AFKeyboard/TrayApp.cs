@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using AFKeyboard.Audio;
 using AFKeyboard.Feedback;
 using AFKeyboard.Insertion;
@@ -15,6 +16,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
     private readonly NotifyIcon _icon;
+    private readonly ToolStripItem _retryItem, _copyItem;
     private readonly KeyboardHook _hook;
     private readonly HttpClient _http = new(); // one for the app's lifetime, so connections stay warm
     private readonly Recorder _recorder = new();
@@ -25,9 +27,16 @@ internal sealed class TrayApp : ApplicationContext
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private SettingsForm? _settings;
 
+    // What the tray can recover: in memory only, until the next recording starts or the app exits (spec §8).
+    private (byte[] Wav, nint Target)? _failed;
+    private string? _lastText;
+
     public TrayApp()
     {
         var menu = new ContextMenuStrip(); // creating a control installs the UI SynchronizationContext the hook posts to
+        _retryItem = menu.Items.Add("Retry last Dictation", null, (_, _) => OnTrigger(TriggerEvent.Retry));
+        _copyItem = menu.Items.Add("Copy last Dictation", null, (_, _) => CopyLast());
+        _retryItem.Enabled = _copyItem.Enabled = false;
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
@@ -46,7 +55,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private void OnTrigger(TriggerEvent e)
     {
-        if (e == TriggerEvent.KeyDown && !_trigger.IsActive)
+        if (e is TriggerEvent.KeyDown or TriggerEvent.Retry && !_trigger.IsActive)
         {
             _keys = _store.Load();
             if (_keys is null) { ShowSettings(); return; }
@@ -57,6 +66,8 @@ internal sealed class TrayApp : ApplicationContext
             switch (action)
             {
                 case TriggerAction.StartRecording:
+                    _failed = null;
+                    _lastText = null;
                     _recorder.Start();
                     Sounds.PlayStart();
                     break;
@@ -65,7 +76,12 @@ internal sealed class TrayApp : ApplicationContext
                     break;
                 case TriggerAction.Process:
                     _processing = new CancellationTokenSource();
-                    _ = ProcessAsync(_keys!, Inserter.GetForegroundWindow(), _processing);
+                    _ = ProcessAsync(_keys!, StopRecordingAsync(), Inserter.GetForegroundWindow(), _processing);
+                    break;
+                case TriggerAction.Reprocess:
+                    // The first try's target, not the window in front now: that's the tray menu the user just clicked.
+                    _processing = new CancellationTokenSource();
+                    _ = ProcessAsync(_keys!, Task.FromResult<byte[]?>(_failed!.Value.Wav), _failed.Value.Target, _processing);
                     break;
                 case TriggerAction.Cancel:
                     _processing?.Cancel();
@@ -76,6 +92,8 @@ internal sealed class TrayApp : ApplicationContext
 
         _hook.SwallowEsc = _trigger.IsActive;
         _tick.Enabled = _trigger.IsActive;
+        _retryItem.Enabled = _failed is not null && !_trigger.IsActive;
+        _copyItem.Enabled = _lastText is not null && !_trigger.IsActive; // not mid-paste: the clipboard restore would undo the copy
         UpdatePill();
     }
 
@@ -102,12 +120,12 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception e) { Trace.WriteLine($"AFKeyboard: discarded a recording that had failed: {e.Message}"); }
     }
 
-    private async Task ProcessAsync(ApiKeys keys, nint target, CancellationTokenSource processing)
+    private async Task ProcessAsync(ApiKeys keys, Task<byte[]?> recording, nint target, CancellationTokenSource processing)
     {
         var sinceRelease = Stopwatch.StartNew();
         try
         {
-            var wav = await StopRecordingAsync();
+            var wav = await recording;
             processing.Token.ThrowIfCancellationRequested();
             if (wav is null || !SilenceCheck.HasSound(wav)) // no API call, so silence can't become invented text
             {
@@ -117,13 +135,14 @@ internal sealed class TrayApp : ApplicationContext
             }
             var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
+            _failed = result.Failure is null ? null : (wav, target);
             if (result.Failure is { } failure)
             {
                 Sounds.PlayError();
                 _pill.Message(FailureText(failure), Red);
                 return;
             }
-            var text = result.CleanedText ?? result.RawTranscript;
+            var text = _lastText = result.CleanedText ?? result.RawTranscript;
             Trace.WriteLine($"AFKeyboard: inserting {text.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
             var note = await Inserter.InsertAsync(text, target) switch
             {
@@ -163,6 +182,17 @@ internal sealed class TrayApp : ApplicationContext
         {
             Trace.WriteLine($"AFKeyboard: recording failed: {e}");
             return null;
+        }
+    }
+
+    private void CopyLast()
+    {
+        try { Inserter.Copy(_lastText!); }
+        catch (ExternalException e) // another app holds the clipboard
+        {
+            Trace.WriteLine($"AFKeyboard: copy failed: {e}");
+            Sounds.PlayError();
+            _pill.Message("Couldn't copy", Red);
         }
     }
 

@@ -126,4 +126,23 @@ public sealed class TriggerMachineTests
         Assert.False(_machine.IsActive);
         Assert.Equal([StartRecording], At(2100, KeyDown));
     }
+
+    [Fact]
+    public void A_retry_processes_the_kept_audio_without_recording_and_Esc_cancels_it()
+    {
+        Assert.Equal([Reprocess], At(0, Retry));
+        Assert.Equal(TriggerState.Processing, _machine.State);
+        Assert.Equal([Cancel], At(100, Esc));
+        Assert.False(_machine.IsActive);
+    }
+
+    [Fact]
+    public void A_retry_while_a_Dictation_is_active_is_ignored()
+    {
+        At(0, KeyDown);
+        Assert.Empty(At(100, Retry));
+        At(500, KeyUp);
+        Assert.Empty(At(600, Retry));
+        Assert.Equal(TriggerState.Processing, _machine.State);
+    }
 }

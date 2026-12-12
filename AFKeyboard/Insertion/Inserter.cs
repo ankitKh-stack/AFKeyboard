@@ -31,7 +31,7 @@ public static partial class Inserter
     public static async Task<InsertionOutcome> InsertAsync(string text, nint target)
     {
         var saved = Snapshot(Clipboard.GetDataObject());
-        Clipboard.SetDataObject(PasteData(text), copy: true, retryTimes: 10, retryDelay: 50);
+        Copy(text);
 
         // Checked after the clipboard work, which can be slow, so focus has the least time to move before the paste.
         var foreground = GetForegroundWindow();
@@ -47,6 +47,10 @@ public static partial class Inserter
         catch (ExternalException e) { Trace.WriteLine($"AFKeyboard: clipboard not restored: {e.Message}"); } // the text did go in
         return InsertionOutcome.Pasted;
     }
+
+    /// <summary>Puts text on the clipboard. Call on the UI (STA) thread.</summary>
+    public static void Copy(string text) =>
+        Clipboard.SetDataObject(PasteData(text), copy: true, retryTimes: 10, retryDelay: 50);
 
     public static InsertionOutcome Decide(nint target, nint foreground, bool foregroundElevated) =>
         target == 0 || foreground != target ? InsertionOutcome.WindowChanged

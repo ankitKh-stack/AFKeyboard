@@ -65,7 +65,7 @@ internal sealed class TrayApp : ApplicationContext
                     break;
                 case TriggerAction.Process:
                     _processing = new CancellationTokenSource();
-                    _ = ProcessAsync(_keys!, _processing);
+                    _ = ProcessAsync(_keys!, Inserter.GetForegroundWindow(), _processing);
                     break;
                 case TriggerAction.Cancel:
                     _processing?.Cancel();
@@ -102,7 +102,7 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception e) { Trace.WriteLine($"AFKeyboard: discarded a recording that had failed: {e.Message}"); }
     }
 
-    private async Task ProcessAsync(ApiKeys keys, CancellationTokenSource processing)
+    private async Task ProcessAsync(ApiKeys keys, nint target, CancellationTokenSource processing)
     {
         var sinceRelease = Stopwatch.StartNew();
         try
@@ -124,10 +124,15 @@ internal sealed class TrayApp : ApplicationContext
                 return;
             }
             var text = result.CleanedText ?? result.RawTranscript;
-            Trace.WriteLine($"AFKeyboard: pasting {text.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
-            await Inserter.InsertAsync(text);
+            Trace.WriteLine($"AFKeyboard: inserting {text.Length} chars {sinceRelease.ElapsedMilliseconds} ms after release");
+            var note = await Inserter.InsertAsync(text, target) switch
+            {
+                InsertionOutcome.WindowChanged => "Copied, window changed",
+                InsertionOutcome.Blocked => "Copied, press Ctrl+V",
+                _ => result.CleanedText is null ? "Not cleaned" : null,
+            };
             // After the paste, or the next tick's thinking state would replace it; not over a new Dictation started after an Esc meanwhile.
-            if (result.CleanedText is null && (_processing == processing || !_trigger.IsActive)) _pill.Message("Not cleaned", Amber);
+            if (note is not null && (_processing == processing || !_trigger.IsActive)) _pill.Message(note, Amber);
         }
         catch (Exception e) when (processing.IsCancellationRequested)
         {
@@ -135,7 +140,9 @@ internal sealed class TrayApp : ApplicationContext
         }
         catch (Exception e)
         {
-            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the Insertion; ticket #7 tells the user
+            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the Insertion, e.g. another app holds the clipboard
+            Sounds.PlayError();
+            _pill.Message("Couldn't insert", Red);
         }
         finally
         {

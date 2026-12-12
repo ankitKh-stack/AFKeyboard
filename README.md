@@ -14,6 +14,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Done: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)): hold Right Alt, speak, release.
 - Done: failure handling ([#5](https://github.com/ankitKh-stack/AFKeyboard/issues/5)): provider calls time out after 5 s, and a connection error, 5xx or 429 is retried once; the pill says why a provider failed. Details, and mic or Insertion errors, go to the debug log (view with DebugView). If only cleanup fails, the Raw Transcript is inserted.
 - Done: never upload silence ([#6](https://github.com/ankitKh-stack/AFKeyboard/issues/6)): if the recording's peak never rises above about -46 dBFS, or the mic fails, no API call is made and the pill says "No sound, check mic".
+- Done: Insertion fallbacks ([#7](https://github.com/ankitKh-stack/AFKeyboard/issues/7)): if another window has focus by the time the text is ready, or the target runs as admin, the text is left on the clipboard and the pill says so.
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -53,7 +54,7 @@ Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`.
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |
 | `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
-| `AFKeyboard/Insertion/` | Types Cleaned Text with `SendInput` |
+| `AFKeyboard/Insertion/` | Pastes Cleaned Text into the target window, or leaves it on the clipboard |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
 | `docs/agents/` | Notes for coding agents (issue tracker, labels, domain docs) |
 

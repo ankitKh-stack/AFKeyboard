@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using AFKeyboard.Insertion;
 
@@ -39,6 +40,24 @@ public sealed class InserterTests
 
         Assert.Equal("kept", snapshot.GetData(DataFormats.UnicodeText));
         Assert.Equal(new byte[] { 1, 2, 3 }, ((MemoryStream)snapshot.GetData("Custom")!).ToArray());
+    }
+
+    [Theory]
+    [InlineData(7, 7, false, InsertionOutcome.Pasted)]
+    [InlineData(7, 8, false, InsertionOutcome.WindowChanged)]
+    [InlineData(7, 8, true, InsertionOutcome.WindowChanged)]
+    [InlineData(7, 7, true, InsertionOutcome.Blocked)]
+    [InlineData(0, 0, false, InsertionOutcome.WindowChanged)] // no window had focus, so there is nowhere to paste
+    public void Text_is_only_pasted_into_the_window_focused_at_release_and_never_an_elevated_one(int target, int foreground, bool elevated, InsertionOutcome expected)
+    {
+        Assert.Equal(expected, Inserter.Decide(target, foreground, elevated));
+    }
+
+    [Fact]
+    public void A_process_above_our_integrity_level_is_elevated_and_our_own_is_not()
+    {
+        Assert.False(Inserter.IsElevated((uint)Environment.ProcessId));
+        Assert.True(Inserter.IsElevated((uint)Process.GetProcessesByName("winlogon")[0].Id)); // runs as SYSTEM
     }
 
     [Fact]

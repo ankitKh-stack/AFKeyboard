@@ -13,6 +13,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Done: tray app with Deepgram and Groq key settings, encrypted with DPAPI ([#1](https://github.com/ankitKh-stack/AFKeyboard/issues/1)).
 - Done: hold-to-talk Dictation loop ([#2](https://github.com/ankitKh-stack/AFKeyboard/issues/2)): hold Right Alt, speak, release.
 - Done: failure handling ([#5](https://github.com/ankitKh-stack/AFKeyboard/issues/5)): provider calls time out after 5 s, and a connection error, 5xx or 429 is retried once; the pill says why a provider failed. Details, and mic or Insertion errors, go to the debug log (view with DebugView). If only cleanup fails, the Raw Transcript is inserted.
+- Done: never upload silence ([#6](https://github.com/ankitKh-stack/AFKeyboard/issues/6)): if the recording's peak never rises above about -46 dBFS, or the mic fails, no API call is made and the pill says "No sound, check mic".
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -20,7 +21,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Windows 10 or 11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - Your own [Deepgram](https://deepgram.com) and [Groq](https://groq.com) API keys
-- Windows mic privacy set to allow desktop apps (Settings → Privacy & security → Microphone). If it's blocked, silence can produce made-up text.
+- Windows mic privacy set to allow desktop apps (Settings → Privacy & security → Microphone). If it's blocked, every Dictation shows "No sound, check mic".
 
 ## Build and run
 
@@ -50,7 +51,7 @@ Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`.
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
-| `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory |
+| `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |
 | `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
 | `AFKeyboard/Insertion/` | Types Cleaned Text with `SendInput` |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |

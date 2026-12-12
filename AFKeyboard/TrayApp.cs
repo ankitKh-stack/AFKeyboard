@@ -107,7 +107,14 @@ internal sealed class TrayApp : ApplicationContext
         var sinceRelease = Stopwatch.StartNew();
         try
         {
-            var wav = await _recorder.StopAsync();
+            var wav = await StopRecordingAsync();
+            processing.Token.ThrowIfCancellationRequested();
+            if (wav is null || !SilenceCheck.HasSound(wav)) // no API call, so silence can't become invented text
+            {
+                Sounds.PlayError();
+                _pill.Message("No sound, check mic", Red);
+                return;
+            }
             var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
             if (result.Failure is { } failure)
@@ -128,7 +135,7 @@ internal sealed class TrayApp : ApplicationContext
         }
         catch (Exception e)
         {
-            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the mic or the Insertion; tickets #6 and #7 tell the user
+            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the Insertion; ticket #7 tells the user
         }
         finally
         {
@@ -138,6 +145,17 @@ internal sealed class TrayApp : ApplicationContext
                 _processing = null;
                 OnTrigger(TriggerEvent.Finished);
             }
+        }
+    }
+
+    /// <summary>The recording, or null when the mic failed (unplugged, or no input device).</summary>
+    private async Task<byte[]?> StopRecordingAsync()
+    {
+        try { return await _recorder.StopAsync(); }
+        catch (Exception e)
+        {
+            Trace.WriteLine($"AFKeyboard: recording failed: {e}");
+            return null;
         }
     }
 

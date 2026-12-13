@@ -8,6 +8,12 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
+  <!-- `dotnet test` filter: the golden set calls the real providers, so it only runs when asked for, and then prints each case. -->
+  <PropertyGroup>
+    <VSTestTestCaseFilter Condition="'$(VSTestTestCaseFilter)' == ''">FullyQualifiedName!~Golden</VSTestTestCaseFilter>
+    <VSTestLogger Condition="'$(VSTestLogger)' == '' and $(VSTestTestCaseFilter.StartsWith('Golden'))">console%3Bverbosity=detailed</VSTestLogger>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

@@ -16,6 +16,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Done: never upload silence ([#6](https://github.com/ankitKh-stack/AFKeyboard/issues/6)): if the recording's peak never rises above about -46 dBFS, or the mic fails, no API call is made and the pill says "No sound, check mic".
 - Done: Insertion fallbacks ([#7](https://github.com/ankitKh-stack/AFKeyboard/issues/7)): if another window has focus by the time the text is ready, or the target runs as admin, the text is left on the clipboard and the pill says so.
 - Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next Dictation is processed (a stray tap or Esc keeps them) or the app exits.
+- Done: golden set ([#9](https://github.com/ankitKh-stack/AFKeyboard/issues/9)): known Dictations run through the real providers on demand, see [Golden set](#golden-set).
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -38,6 +39,19 @@ dotnet test
 ```
 
 Runs the offline xUnit tests. There's no CI, so run them before committing.
+
+### Golden set
+
+```powershell
+dotnet test --filter Golden
+```
+
+Run this after any change to the cleanup prompt, the keyterms or a provider setting. It uses your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
+
+- Nine text cases go through cleanup only.
+- Your own recordings go through the whole pipeline. They live in `testdata/voice/`, which is gitignored: back it up yourself.
+
+To add a recording, save a WAV there (Windows Sound Recorder can, with its format set to WAV) and add its expected note to `VoiceNotes` in `AFKeyboard.Tests/GoldenTests.cs`.
 
 ```powershell
 dotnet publish AFKeyboard -c Release
@@ -63,4 +77,5 @@ Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`.
 
 - API keys are encrypted with DPAPI (current Windows user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs.
 - Audio stays in memory only and is never written to disk. A failed Dictation's audio, and the last text, are kept in memory until the next Dictation is processed or the app exits, so you can retry or copy from the tray.
+- The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed.
 - Each Dictation's audio is sent to Deepgram and its transcript to Groq.

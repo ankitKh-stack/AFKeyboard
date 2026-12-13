@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# The user's voice recordings for the golden set: on this PC only
+testdata/voice/

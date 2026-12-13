@@ -154,8 +154,8 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 These are measured, not decided:
 
 1. The silence threshold (§4).
-2. The keyterm list contents, and their latency effect.
-3. An A/B of a regional `language` code against `en` on your recordings.
+2. The keyterm list contents, and their latency effect. *Measured 2026-12-13 on 5 recordings: without the list "Groq" comes back as "Croc"; with it, right every time, and Deepgram is no slower (median 240 ms with, 340 ms without, within the run-to-run noise).*
+3. An A/B of a regional `language` code against `en` on your recordings. *Measured 2026-12-13: `en-US`, `en-GB` and `en-IN` gave the same Raw Transcripts as `en` on all 5, so it stays `en`.*
 4. Optionally, trimming leading and trailing silence with a 200–300 ms pad.
 
 Hands-on checks the research couldn't settle: games, IME and UWP text boxes.

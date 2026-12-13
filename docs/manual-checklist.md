@@ -10,7 +10,7 @@ Hold Right Alt, say the sentence, release. The text should appear once, at the c
 
 - [ ] **Notepad:** "So um, this is a test of, uh, voice dictation." Fillers are gone and nothing is garbled.
 - [ ] **Chrome:** the same, in a web page's text box.
-- [ ] **VS Code:** "She said, quote, it works, unquote, and then open parenthesis see the notes close parenthesis." No doubled quotes or brackets from auto-close.
+- [ ] **VS Code:** in a code file, "The error says, quote, file not found, unquote." The text has exactly one pair of quotes. Then type `(`, let VS Code add the `)`, and dictate between them: still one pair of brackets. If no quotes appear at all, the check proved nothing, so say it again.
 - [ ] **Discord:** a sentence, a pause, then a second sentence. Both land in the message box and nothing is sent.
 
 ## Trigger

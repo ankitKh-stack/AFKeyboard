@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 
 namespace AFKeyboard.Tests;
 
-/// <summary>Real providers and the stored keys: only `dotnet test --filter Golden` runs these (see the .csproj).</summary>
+/// <summary>Real providers and the stored keys: run with `dotnet test --filter Golden`; a plain `dotnet test` leaves these out (see the .csproj).</summary>
 public sealed class GoldenTests(ITestOutputHelper output)
 {
     public sealed record TextCase(int Number, string RawTranscript, ExpectedNote Note);
@@ -17,12 +17,12 @@ public sealed class GoldenTests(ITestOutputHelper output)
     public static readonly TextCase[] TextCases =
     [
         Case(1, "So um I I think we should, uh, we should probably move the meeting to Thursday, you know.",
-            ["So I think we should probably move the meeting to Thursday"], []),
+            ["So I think we should probably move the meeting to Thursday"], ["you know"]),
         Case(2, "Let's meet at 3 PM, no, I mean 4 PM at the cafe on Main Street.", ["4 PM at the cafe on Main Street"], ["3 PM", "I mean"]),
         Case(3, "What's the best way to learn Kotlin if I already know Java?", ["What's the best way to learn Kotlin if I already know Java?"], []),
         Case(4, "Write an email to Sarah saying I'll be late tomorrow.", ["Write an email to Sarah saying I'll be late tomorrow"], ["Subject", "Hi Sarah", "Dear"]),
         Case(5, "Transfer two hundred fifty dollars to Rohan by March fifteenth and cc Priya on the Deepgram invoice.",
-            ["250|two hundred fifty", "Rohan", "March 15|March fifteenth", "cc Priya", "Deepgram invoice"], []),
+            ["$250 to|250 dollars to|two hundred fifty dollars to", "Rohan", "March 15|March fifteenth", "cc Priya", "Deepgram invoice"], []),
         new(6, "Um. Uh. Hmm.", new(0, [], [])),
         Case(7, "Things to buy, um, milk, eggs, uh, and bread, oh and coffee.", ["Things to buy", "milk, eggs", "bread", "coffee"], ["um,", "uh,", "oh and", "\n"]),
         Case(8, "I like the new design, it's like way faster than the old one, honestly.",

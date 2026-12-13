@@ -53,11 +53,21 @@ Run this after any change to the cleanup prompt, the keyterms or a provider sett
 
 To add a recording, save a WAV there (Windows Sound Recorder can, with its format set to WAV) and add its expected note to `VoiceNotes` in `AFKeyboard.Tests/GoldenTests.cs`.
 
+### Daily use
+
 ```powershell
 dotnet publish AFKeyboard -c Release
 ```
 
-Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`. Put a shortcut in the Startup folder (`shell:startup`) to launch it at sign-in. No installer, signing or auto-update.
+Builds one file, `AFKeyboard/bin/Release/net10.0-windows/win-x64/publish/AFKeyboard.exe`. It uses the .NET 10 runtime that came with the SDK. Exit AFKeyboard from the tray before publishing again, or the file is locked. No installer, signing or auto-update.
+
+Run the [manual checklist](docs/manual-checklist.md) on a new build before relying on it.
+
+To launch it at sign-in, put a shortcut in the Startup folder (run this from the repo root; delete the shortcut to undo it):
+
+```powershell
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\AFKeyboard.lnk"); $s.TargetPath = "$PWD\AFKeyboard\bin\Release\net10.0-windows\win-x64\publish\AFKeyboard.exe"; $s.Save()
+```
 
 ## Layout
 
@@ -71,6 +81,7 @@ Builds `AFKeyboard.exe` under `AFKeyboard/bin/Release/net10.0-windows/publish/`.
 | `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
 | `AFKeyboard/Insertion/` | Pastes Cleaned Text into the target window, or leaves it on the clipboard |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
+| `docs/manual-checklist.md` | Hands-on checks for a new build |
 | `docs/agents/` | Notes for coding agents (issue tracker, labels, domain docs) |
 
 ## Privacy

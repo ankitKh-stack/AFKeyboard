@@ -45,7 +45,7 @@ internal sealed class TrayApp : ApplicationContext
 
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = Icon.ExtractIcon(Application.ExecutablePath, 0, SystemInformation.SmallIconSize.Width), // the .exe's own icon
             Text = "AFKeyboard",
             ContextMenuStrip = menu,
             Visible = true,

@@ -8,7 +8,7 @@ A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text ap
 
 **Done means:** daily use in Notepad, Chrome, VS Code and Discord, within ~2 s, good enough to prefer speaking over typing a paragraph.
 
-**Not in v1:** Android/iOS, other languages, snippets, voice commands, history, per-app tones, accounts, billing, installers, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
+**Not in v1:** Android/iOS, other languages, snippets, voice commands, history, per-app tones, accounts, billing, an installer package, a main window, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
 
 ## 2. Stack and layout
 
@@ -148,10 +148,14 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
   - Esc cancels, both while recording and while processing.
   - A muted or unplugged mic gives "No sound, check mic".
   - Wi-Fi off gives "No connection".
+  - It opens from the Start menu and at sign-in, and opening it twice doesn't start a second copy.
 
 ## 10. Build and run
 
-- A self-built `.exe` (`dotnet publish`), with an optional shortcut in the Startup folder. No installer, no signing, no auto-update.
+- **`install.ps1`**, run once and again after code changes, without admin rights: builds one `.exe` (`dotnet publish`), closes AFKeyboard if it's open, copies the `.exe` to `%LOCALAPPDATA%\Programs\AFKeyboard`, puts shortcuts in the Start menu and the Startup folder, and starts it. It never touches `%APPDATA%\AFKeyboard`, so the API keys and Vocabulary survive. No installer package, no signing, no auto-update.
+- The user turns off starting at sign-in in Windows' Startup apps settings; running the script again doesn't turn it back on.
+- It stays a tray app with no main window. The `.exe`, the Start menu and the tray share one icon, `AFKeyboard/AFKeyboard.ico`.
+- **One copy at a time:** opening it while it's running says it's already in the tray, then exits. Two copies would both answer the Trigger.
 - Windows mic privacy must allow desktop apps (ticket 06 found it blocked, and silence produced made-up text).
 
 ## 11. Tune during the build

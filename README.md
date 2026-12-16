@@ -18,6 +18,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) 
 - Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next Dictation is processed (a stray tap or Esc keeps them) or the app exits.
 - Done: golden set ([#9](https://github.com/ankitKh-stack/AFKeyboard/issues/9)): known Dictations run through the real providers on demand, see [Golden set](#golden-set).
 - Done: editable Vocabulary ([#11](https://github.com/ankitKh-stack/AFKeyboard/issues/11)): add names and words from the tray, see [Vocabulary](#vocabulary).
+- Done: opens like any other app ([#12](https://github.com/ankitKh-stack/AFKeyboard/issues/12)): one script installs it to the Start menu and starts it at sign-in, see [Install, update and remove](#install-update-and-remove).
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -32,6 +33,8 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) 
 ```powershell
 dotnet run --project AFKeyboard
 ```
+
+This is for development; for daily use, [install it](#install-update-and-remove). Only one copy runs at a time, so exit AFKeyboard from the tray first.
 
 On first run with no keys, the settings window opens: paste both keys once. After that, use the tray icon to reopen it.
 
@@ -60,21 +63,29 @@ Run this after any change to the cleanup prompt, the built-in keyterms or a prov
 
 To add a recording, save a WAV there (Windows Sound Recorder can, with its format set to WAV) and add its expected note to `VoiceNotes` in `AFKeyboard.Tests/GoldenTests.cs`.
 
-### Daily use
+### Install, update and remove
 
 ```powershell
-dotnet publish AFKeyboard -c Release
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Builds one file, `AFKeyboard/bin/Release/net10.0-windows/win-x64/publish/AFKeyboard.exe`. It uses the .NET 10 runtime that came with the SDK. Exit AFKeyboard from the tray before publishing again, or the file is locked. No installer, signing or auto-update.
+Run it from the repo root, in a normal (not admin) terminal. It builds AFKeyboard, installs it to `%LOCALAPPDATA%\Programs\AFKeyboard`, adds it to the Start menu, sets it to start when you sign in, and opens it. It uses the .NET 10 runtime that came with the SDK. No signing or auto-update.
+
+- **Update:** run it again after code changes. It closes AFKeyboard if it's open and starts the new version. Your API keys and Vocabulary are kept.
+- **Don't start at sign-in:** turn AFKeyboard off in Windows Settings → Apps → Startup. Updates leave it off.
+- **Remove:** exit AFKeyboard from the tray, then run:
+
+```powershell
+Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\AFKeyboard", "$([Environment]::GetFolderPath('Programs'))\AFKeyboard.lnk", "$([Environment]::GetFolderPath('Startup'))\AFKeyboard.lnk"
+```
+
+That keeps your API keys and Vocabulary. To delete them too:
+
+```powershell
+Remove-Item -Recurse "$env:APPDATA\AFKeyboard"
+```
 
 Run the [manual checklist](docs/manual-checklist.md) on a new build before relying on it.
-
-To launch it at sign-in, put a shortcut in the Startup folder (run this from the repo root; delete the shortcut to undo it):
-
-```powershell
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\AFKeyboard.lnk"); $s.TargetPath = "$PWD\AFKeyboard\bin\Release\net10.0-windows\win-x64\publish\AFKeyboard.exe"; $s.Save()
-```
 
 ## Layout
 
@@ -82,6 +93,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetF
 |---|---|
 | `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `VocabularyForm.cs`, `Settings/` (DPAPI key storage, the Vocabulary file) |
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
+| `install.ps1` | Installs or updates the app for the current user |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |

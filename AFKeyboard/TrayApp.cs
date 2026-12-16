@@ -15,6 +15,7 @@ internal sealed class TrayApp : ApplicationContext
     private static readonly Color Red = Color.FromArgb(190, 40, 40), Amber = Color.FromArgb(160, 95, 0);
 
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
+    private readonly VocabularyStore _vocabulary = new(KeyStore.DefaultDirectory);
     private readonly NotifyIcon _icon;
     private readonly ToolStripItem _retryItem, _copyItem;
     private readonly KeyboardHook _hook;
@@ -26,6 +27,7 @@ internal sealed class TrayApp : ApplicationContext
     private ApiKeys? _keys; // loaded when a Dictation starts
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private SettingsForm? _settings;
+    private VocabularyForm? _vocabularyForm;
 
     // What the tray can recover: in memory only, until the next Dictation is processed or the app exits (spec §8).
     private (byte[] Wav, nint Target)? _failed;
@@ -37,6 +39,7 @@ internal sealed class TrayApp : ApplicationContext
         _retryItem = menu.Items.Add("Retry last Dictation", null, (_, _) => OnTrigger(TriggerEvent.Retry));
         _copyItem = menu.Items.Add("Copy last Dictation", null, (_, _) => CopyLast());
         _retryItem.Enabled = _copyItem.Enabled = false;
+        menu.Items.Add("Vocabulary…", null, (_, _) => ShowForm(ref _vocabularyForm, () => new VocabularyForm(_vocabulary)));
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
@@ -132,7 +135,7 @@ internal sealed class TrayApp : ApplicationContext
                 ShowError("No sound, check mic");
                 return;
             }
-            var result = await new DictationPipeline(_http, keys).RunAsync(wav, processing.Token);
+            var result = await new DictationPipeline(_http, keys, _vocabulary.Load()).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
             _failed = result.Failure is null ? null : (wav, target);
             if (result.Failure is { } failure)
@@ -207,15 +210,18 @@ internal sealed class TrayApp : ApplicationContext
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
     };
 
-    private void ShowSettings()
+    private void ShowSettings() => ShowForm(ref _settings, () => new SettingsForm(_store));
+
+    /// <summary>Opens the window, or brings it to the front if it's already open.</summary>
+    private static void ShowForm<T>(ref T? form, Func<T> create) where T : Form
     {
-        if (_settings is { IsDisposed: false })
+        if (form is { IsDisposed: false })
         {
-            _settings.Activate();
+            form.Activate();
             return;
         }
-        _settings = new SettingsForm(_store);
-        _settings.Show();
+        form = create();
+        form.Show();
     }
 
     protected override void ExitThreadCore()
@@ -226,6 +232,7 @@ internal sealed class TrayApp : ApplicationContext
         _icon.Visible = false;
         _icon.Dispose();
         _settings?.Close();
+        _vocabularyForm?.Close();
         base.ExitThreadCore();
     }
 }

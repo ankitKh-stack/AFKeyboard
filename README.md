@@ -6,7 +6,7 @@ Speech goes to Deepgram (nova-3) for the Raw Transcript, then to Groq (`openai/g
 
 > **Personal build. Never share it:** it holds your API keys on the device.
 
-Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
+Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
 
 ## Status
 
@@ -17,6 +17,7 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Done: Insertion fallbacks ([#7](https://github.com/ankitKh-stack/AFKeyboard/issues/7)): if another window has focus by the time the text is ready, or the target runs as admin, the text is left on the clipboard and the pill says so.
 - Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next Dictation is processed (a stray tap or Esc keeps them) or the app exits.
 - Done: golden set ([#9](https://github.com/ankitKh-stack/AFKeyboard/issues/9)): known Dictations run through the real providers on demand, see [Golden set](#golden-set).
+- Done: editable Vocabulary ([#11](https://github.com/ankitKh-stack/AFKeyboard/issues/11)): add names and words from the tray, see [Vocabulary](#vocabulary).
 - Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
@@ -40,13 +41,19 @@ dotnet test
 
 Runs the offline xUnit tests. There's no CI, so run them before committing.
 
+### Vocabulary
+
+If a name or word keeps being mis-heard, add it under **Vocabulary…** in the tray menu, one per line, spelled the way you want it. It applies from the next Dictation. The list starts with 20 built-in terms, which you can edit or remove.
+
+Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 50 single names or 30 full names.
+
 ### Golden set
 
 ```powershell
 dotnet test --filter Golden
 ```
 
-Run this after any change to the cleanup prompt, the keyterms or a provider setting. It uses your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
+Run this after any change to the cleanup prompt, the built-in keyterms or a provider setting. It uses the built-in keyterms rather than your Vocabulary, your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
 
 - Nine text cases go through cleanup only.
 - Your own recordings go through the whole pipeline. They live in `testdata/voice/`, which is gitignored: back it up yourself.
@@ -73,12 +80,12 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetF
 
 | Path | What it holds |
 |---|---|
-| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `Settings/KeyStore.cs` (DPAPI key storage) |
+| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `VocabularyForm.cs`, `Settings/` (DPAPI key storage, the Vocabulary file) |
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |
-| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
+| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and built-in keyterms (the only code that knows the providers) |
 | `AFKeyboard/Insertion/` | Pastes Cleaned Text into the target window, or leaves it on the clipboard |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
 | `docs/manual-checklist.md` | Hands-on checks for a new build |
@@ -87,6 +94,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetF
 ## Privacy
 
 - API keys are encrypted with DPAPI (current Windows user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs.
+- Your Vocabulary is plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo. All of it is sent to Deepgram with each Dictation.
 - Audio stays in memory only and is never written to disk. A failed Dictation's audio, and the last text, are kept in memory until the next Dictation is processed or the app exits, so you can retry or copy from the tray.
 - The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed.
 - Each Dictation's audio is sent to Deepgram and its transcript to Groq.

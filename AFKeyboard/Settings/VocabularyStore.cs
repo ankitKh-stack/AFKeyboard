@@ -9,17 +9,21 @@ public sealed class VocabularyStore(string directory)
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    private string FilePath => Path.Combine(directory, "vocabulary.txt");
+    public string FilePath => Path.Combine(directory, "vocabulary.txt");
 
-    /// <summary>The saved terms, or the built-in ones if there's no readable file.</summary>
-    public IReadOnlyList<string> Load()
+    /// <summary>The terms to send: the saved ones, or the built-in ones if those can't be read or Deepgram would reject them.</summary>
+    public IReadOnlyList<string> Load() =>
+        Read() is { } terms && Keyterms.TokensOverLimit(terms) == 0 ? terms : Keyterms.BuiltIn;
+
+    /// <summary>The terms to edit: the saved ones, the built-in ones if none were saved, or null if the file can't be read.</summary>
+    public IReadOnlyList<string>? Read()
     {
         if (!File.Exists(FilePath)) return Keyterms.BuiltIn;
         try { return Keyterms.Parse(File.ReadAllText(FilePath, StrictUtf8)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
-            Trace.WriteLine($"AFKeyboard: vocabulary not readable, using the built-in terms: {e.Message}");
-            return Keyterms.BuiltIn;
+            Trace.WriteLine($"AFKeyboard: Vocabulary not readable: {e.Message}");
+            return null;
         }
     }
 

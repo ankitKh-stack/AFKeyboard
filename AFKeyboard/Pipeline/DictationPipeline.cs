@@ -12,7 +12,7 @@ public enum PipelineFailure { NoConnection, ServiceError, BadApiKey, NothingHear
 /// <summary>With no Failure, a null CleanedText means only cleanup failed: the Raw Transcript is still good to insert.</summary>
 public sealed record PipelineResult(string RawTranscript, string? CleanedText, PipelineFailure? Failure = null);
 
-/// <summary>WAV in, Cleaned Text or a failure out. The only code that knows Deepgram and Groq exist.</summary>
+/// <summary>WAV in, Cleaned Text or a failure out. The only code that calls Deepgram and Groq.</summary>
 public sealed class DictationPipeline(HttpClient http, ApiKeys keys, IEnumerable<string> keyterms)
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);

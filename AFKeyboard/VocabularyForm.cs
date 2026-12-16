@@ -1,8 +1,9 @@
+using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
 
 namespace AFKeyboard;
 
-/// <summary>Edits the vocabulary: one name or word per line.</summary>
+/// <summary>Edits the Vocabulary: one name or word per line.</summary>
 internal sealed class VocabularyForm : Form
 {
     private readonly VocabularyStore _store;
@@ -19,7 +20,9 @@ internal sealed class VocabularyForm : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(12);
 
-        _terms.Lines = [.. store.Load()];
+        var saved = store.Read();
+        if (saved is null) Shown += (_, _) => Warn($"Your saved list can't be read, so this shows the built-in terms. Saving replaces your list: {store.FilePath}");
+        _terms.Lines = [.. saved ?? Keyterms.BuiltIn];
         _terms.Select(_terms.TextLength, 0); // ready to add to, not all selected and one keypress from gone
 
         var save = new Button { Text = "&Save", AutoSize = true, Anchor = AnchorStyles.Right };
@@ -38,7 +41,7 @@ internal sealed class VocabularyForm : Form
         {
             var over = _store.Save(_terms.Text);
             if (over == 0) Close();
-            else Warn($"Not saved: the list is too long for Deepgram. Remove about {over} characters.");
+            else Warn($"Not saved: the list is too long for the speech service. Remove about {over} characters.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

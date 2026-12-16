@@ -2,6 +2,11 @@
 # Your API keys and Vocabulary are in %APPDATA%\AFKeyboard, which this never touches.
 $ErrorActionPreference = 'Stop'
 
+# It would start AFKeyboard as admin too, which it must never run as.
+if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this from a normal terminal, not as administrator.'
+}
+
 $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\AFKeyboard'
 $shortcutDirs = [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Startup')
 

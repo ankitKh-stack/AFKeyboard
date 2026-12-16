@@ -75,6 +75,17 @@ public sealed class VocabularyStoreTests : IDisposable
         File.WriteAllBytes(FilePath, [0x47, 0xC3, 0x28, 0xFF]);
 
         AssertBuiltInTerms();
+        Assert.Null(new VocabularyStore(_dir).Read()); // so the window can warn before a save replaces it
+    }
+
+    [Fact]
+    public void A_file_hand_edited_past_the_limit_gives_Dictation_the_built_in_terms_but_can_still_be_read_to_fix()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, new string('a', 500));
+
+        AssertBuiltInTerms();
+        Assert.Equal([new string('a', 500)], new VocabularyStore(_dir).Read());
     }
 
     [Fact]

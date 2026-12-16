@@ -123,7 +123,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 *From [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
 
 - **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. The only other thing the user can change is the Vocabulary (the Trigger key is fixed).
-- **Vocabulary window:** one name or word per line, starting with the built-in terms, any of which can be edited or removed. Blank lines and duplicates (ignoring case) are dropped. A list over the limit (§5) isn't saved, and the window says why. It's stored as plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo, and applies from the next Dictation. If the file is missing or unreadable, the built-in terms are used.
+- **Vocabulary window:** one name or word per line, starting with the built-in terms, any of which can be edited or removed. Blank lines and duplicates (ignoring case) are dropped. A list over the limit (§5) isn't saved, and the window says why. It's stored as plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo, and applies from the next Dictation. If the file is missing, unreadable or over the limit, Dictation uses the built-in terms; if it's unreadable, the window warns before a save replaces it.
 - On first run with no keys, open the settings window.
 - **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation is processed or the app exits (for Retry); a stray tap or a recording cancelled with Esc doesn't clear it. The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
 
@@ -152,7 +152,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 
 ## 10. Build and run
 
-- **`install.ps1`**, run once and again after code changes, without admin rights: builds one `.exe` (`dotnet publish`), closes AFKeyboard if it's open, copies the `.exe` to `%LOCALAPPDATA%\Programs\AFKeyboard`, puts shortcuts in the Start menu and the Startup folder, and starts it. It never touches `%APPDATA%\AFKeyboard`, so the API keys and Vocabulary survive. No installer package, no signing, no auto-update.
+- **`install.ps1`**, run once and again after code changes, without admin rights (it refuses to run as admin): builds one `.exe` (`dotnet publish`), closes AFKeyboard if it's open, copies the `.exe` to `%LOCALAPPDATA%\Programs\AFKeyboard`, puts shortcuts in the Start menu and the Startup folder, and starts it. It never touches `%APPDATA%\AFKeyboard`, so the API keys and Vocabulary survive. No installer package, no signing, no auto-update.
 - The user turns off starting at sign-in in Windows' Startup apps settings; running the script again doesn't turn it back on.
 - It stays a tray app with no main window. The `.exe`, the Start menu and the tray share one icon, `AFKeyboard/AFKeyboard.ico`.
 - **One copy at a time:** opening it while it's running says it's already in the tray, then exits. Two copies would both answer the Trigger.

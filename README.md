@@ -19,7 +19,6 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) 
 - Done: golden set ([#9](https://github.com/ankitKh-stack/AFKeyboard/issues/9)): known Dictations run through the real providers on demand, see [Golden set](#golden-set).
 - Done: editable Vocabulary ([#11](https://github.com/ankitKh-stack/AFKeyboard/issues/11)): add names and words from the tray, see [Vocabulary](#vocabulary).
 - Done: opens like any other app ([#12](https://github.com/ankitKh-stack/AFKeyboard/issues/12)): one script installs it to the Start menu and starts it at sign-in, see [Install, update and remove](#install-update-and-remove).
-- Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
 
 ## Requirements
 
@@ -48,7 +47,7 @@ Runs the offline xUnit tests. There's no CI, so run them before committing.
 
 If a name or word keeps being mis-heard, add it under **Vocabulary…** in the tray menu, one per line, spelled the way you want it. It applies from the next Dictation. The list starts with 20 built-in terms, which you can edit or remove.
 
-Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 50 single names or 30 full names.
+Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 35 single names or 25 full names on top of the built-in terms.
 
 ### Golden set
 

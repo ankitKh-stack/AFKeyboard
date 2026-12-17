@@ -35,7 +35,7 @@ dotnet run --project AFKeyboard
 
 This is for development; for daily use, [install it](#install-update-and-remove). Only one copy runs at a time, so exit AFKeyboard from the tray first.
 
-On first run with no keys, the settings window opens: paste both keys once. After that, use the tray icon to reopen it.
+On first run with no keys, setup opens: API keys, microphone, Trigger key, Vocabulary, then a practice Dictation. Only the keys are required. It opens again until both keys are saved; after that, use the tray icon to open the main window.
 
 ```powershell
 dotnet test

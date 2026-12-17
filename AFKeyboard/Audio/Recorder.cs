@@ -15,7 +15,8 @@ public sealed class Recorder
     public float Level => _level;
 
     /// <summary>Starts recording. Never throws: a mic that fails to start surfaces from <see cref="StopAsync"/>.</summary>
-    public void Start()
+    /// <param name="keepAudio">False to only watch <see cref="Level"/>, for any length of time.</param>
+    public void Start(bool keepAudio = true)
     {
         var captured = new MemoryStream();
         var stopped = _stopped = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,11 +28,12 @@ public sealed class Recorder
 #pragma warning restore CS0618
             capture.DataAvailable += (_, e) =>
             {
-                lock (captured) captured.Write(e.Buffer, 0, e.BytesRecorded);
+                if (keepAudio) lock (captured) captured.Write(e.Buffer, 0, e.BytesRecorded);
                 _level = Peak(e.Buffer, e.BytesRecorded, capture.WaveFormat);
             };
             capture.RecordingStopped += (_, e) =>
             {
+                _level = 0; // an unplugged mic must not look like it still hears something
                 try
                 {
                     if (e.Exception is not null) throw e.Exception;

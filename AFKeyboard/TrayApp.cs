@@ -75,7 +75,8 @@ internal sealed class TrayApp : ApplicationContext
     /// <summary>Thread-safe entry point used by <see cref="SingleInstance"/> when a second copy launches.</summary>
     public void RequestShowMainWindow() => _ui.Post(_ => ShowMainWindow(), null);
 
-    private void ShowMainWindow(MainPage page = MainPage.Home)
+    /// <summary>Opens the given page. With none given: setup if keys are missing or it is still open, otherwise Home.</summary>
+    private void ShowMainWindow(MainPage? page = null)
     {
         _hasKeys = _store.Load() is not null;
         if (_window is null)
@@ -85,7 +86,10 @@ internal sealed class TrayApp : ApplicationContext
             ElementHost.EnableModelessKeyboardInterop(_window);
         }
         UpdateHome();
-        _window.ShowPage(page);
+        if (page is null && !_hasKeys)
+            _window.ShowSetup();
+        else if (page is not null || !_window.IsInSetup)
+            _window.ShowPage(page ?? MainPage.Home);
         _window.BringToFront();
     }
 
@@ -237,6 +241,7 @@ internal sealed class TrayApp : ApplicationContext
             };
             // After the paste, or the next tick's thinking state would replace it; not over a new Dictation started after an Esc meanwhile.
             if (note is not null && (_processing == processing || !_trigger.IsActive)) _pill.Message(note, Amber);
+            _window?.ReportDictation(note);
         }
         catch (Exception e) when (processing.IsCancellationRequested)
         {
@@ -273,6 +278,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (_settings.SoundsEnabled) Sounds.PlayError();
         _pill.Message(text, Red);
+        _window?.ReportDictation(text);
     }
 
     private void CopyLast()

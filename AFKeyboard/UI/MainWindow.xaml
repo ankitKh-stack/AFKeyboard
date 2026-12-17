@@ -272,7 +272,7 @@
             </Grid.RowDefinitions>
 
             <!-- Top navigation bar -->
-            <Grid Grid.Row="0" Margin="16,12,12,4">
+            <Grid x:Name="NavBar" Grid.Row="0" Margin="16,12,12,4">
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
@@ -423,6 +423,13 @@
                                 Style="{StaticResource PrimaryActionButtonStyle}"
                                 AutomationProperties.Name="Open Settings"
                                 Click="OnSettingsClick" />
+                        <Button Content="Run Setup"
+                                Style="{StaticResource SecondaryActionButtonStyle}"
+                                Background="{DynamicResource SurfaceBrush}"
+                                FontSize="13.5"
+                                Padding="20,9"
+                                Margin="10,0,0,0"
+                                Click="OnRunSetupClick" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -780,6 +787,12 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- First-run setup (SetupView) replaces the navigation and pages while it runs -->
+            <ContentControl x:Name="SetupHost"
+                            Grid.RowSpan="2"
+                            Focusable="False"
+                            Visibility="Collapsed" />
         </Grid>
     </Border>
 </Window>

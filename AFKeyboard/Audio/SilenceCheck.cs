@@ -9,7 +9,7 @@ public static class SilenceCheck
     /// About -46 dBFS. Tuned on the user's mic: pauses peak at 0.00003-0.0004, normal Dictations at 0.18-0.35,
     /// so this sits over 10x above the room and well below soft speech.
     /// </summary>
-    private const float Threshold = 0.005f;
+    public const float Threshold = 0.005f;
 
     /// <summary>Whether a WAV's peak level rises above the silence threshold.</summary>
     public static bool HasSound(byte[] wav)

@@ -1,0 +1,491 @@
+<UserControl x:Class="AFKeyboard.UI.SetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Hyperlink.RequestNavigate="OnLinkClick">
+    <!-- Theme brushes and the shared button styles come from MainWindow, so they are DynamicResource here. -->
+    <UserControl.Resources>
+        <Style TargetType="Hyperlink">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource BrandFocusVisual}" />
+        </Style>
+
+        <Style x:Key="QuietButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BadgeBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource BrandFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource SecondaryButtonHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A keycap to pick: the outline hugs the chosen key; the focus ring goes around the key and its caption. -->
+        <Style x:Key="KeyChoiceStyle" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="10,0" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource BrandFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel Background="Transparent" Width="150">
+                            <Border x:Name="ChosenOutline"
+                                    HorizontalAlignment="Center"
+                                    BorderThickness="2.5"
+                                    BorderBrush="Transparent"
+                                    CornerRadius="26"
+                                    Padding="4">
+                                <Border Width="112" Height="112"
+                                        CornerRadius="20"
+                                        Background="{DynamicResource KeyBaseBrush}"
+                                        BorderBrush="{DynamicResource KeyEdgeBrush}"
+                                        BorderThickness="1,1,1,4">
+                                    <Border Margin="8,6,8,9"
+                                            CornerRadius="14"
+                                            Background="{DynamicResource SurfaceBrush}">
+                                        <Grid>
+                                            <Ellipse Width="8" Height="8"
+                                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                     Margin="0,10,10,0"
+                                                     Fill="{DynamicResource IdleLedBrush}" />
+                                            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                                       FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PrimaryInkBrush}"
+                                                       VerticalAlignment="Bottom"
+                                                       Margin="11,0,0,10" />
+                                        </Grid>
+                                    </Border>
+                                </Border>
+                            </Border>
+                            <ContentPresenter HorizontalAlignment="Center" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ChosenOutline" Property="BorderBrush" Value="{DynamicResource FocusOutlineBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubtitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,14" />
+        </Style>
+
+        <Style x:Key="HintStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="LabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="BadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+        </Style>
+
+        <Style x:Key="BadgeStyle" TargetType="Border">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="9,2" />
+        </Style>
+
+        <Style x:Key="TextAreaBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1.25" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+
+        <!-- Goes around a text area: the 2.5px focus ring with its 2.5px offset, shown for mouse focus too -->
+        <Style x:Key="TextAreaFocusRingStyle" TargetType="Border">
+            <Setter Property="Margin" Value="-5" />
+            <Setter Property="Padding" Value="2.5" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="2.5" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FocusOutlineBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TextAreaStyle" TargetType="TextBox">
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="12,10" />
+            <!-- TextAreaFocusRingStyle draws it -->
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Tab goes through the step, then its buttons, then close -->
+    <DockPanel>
+        <!-- Progress and close -->
+        <DockPanel DockPanel.Dock="Top" Height="52" Margin="32,0,12,0"
+                   KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3">
+            <Button DockPanel.Dock="Right"
+                    Content="&#x2715;"
+                    Style="{DynamicResource CloseButtonStyle}"
+                    ToolTip="Finish setup later"
+                    AutomationProperties.Name="Close setup"
+                    AutomationProperties.HelpText="Hides the window. Setup opens again next time if your API keys are missing."
+                    Click="OnCloseClick" />
+            <TextBlock x:Name="StepText"
+                       DockPanel.Dock="Right"
+                       Style="{StaticResource HintStyle}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+            <StackPanel x:Name="ProgressBars" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Height="4" CornerRadius="2" Margin="0,0,6,0" />
+                <Border Height="4" CornerRadius="2" Margin="0,0,6,0" />
+                <Border Height="4" CornerRadius="2" Margin="0,0,6,0" />
+                <Border Height="4" CornerRadius="2" Margin="0,0,6,0" />
+                <Border Height="4" CornerRadius="2" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Buttons stay in view while the step above them scrolls -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="32,12,32,24"
+                   KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
+            <Button x:Name="PrimaryButton"
+                    DockPanel.Dock="Right"
+                    IsDefault="True"
+                    Style="{DynamicResource PrimaryActionButtonStyle}"
+                    Margin="8,0,0,0"
+                    Click="OnPrimaryClick" />
+            <Button x:Name="BackButton"
+                    DockPanel.Dock="Right"
+                    Content="Back"
+                    Style="{StaticResource QuietButtonStyle}"
+                    Click="OnBackClick" />
+            <Button x:Name="SkipButton"
+                    DockPanel.Dock="Left"
+                    Style="{StaticResource QuietButtonStyle}"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Foreground="{DynamicResource MutedTextBrush}"
+                    Margin="-8,0,0,0"
+                    Click="OnSkipClick" />
+            <TextBlock x:Name="FooterText"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0"
+                       AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False"
+                      KeyboardNavigation.TabNavigation="Local"
+                      KeyboardNavigation.TabIndex="1">
+            <StackPanel Margin="32,8,32,8">
+                <TextBlock x:Name="HeadingText"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryInkBrush}"
+                           TextWrapping="Wrap"
+                           AutomationProperties.HeadingLevel="Level1"
+                           AutomationProperties.LiveSetting="Polite" />
+
+                <!-- 1: API keys -->
+                <StackPanel x:Name="KeysStep">
+                    <TextBlock Style="{StaticResource SubtitleStyle}">AFKeyboard has no server of its own, so it uses your own free keys for two services. Your speech goes directly to <Bold>Deepgram</Bold>, which turns it into text. That text goes to <Bold>Groq</Bold>, which cleans it up.</TextBlock>
+                    <Border Background="{DynamicResource CardBackgroundBrush}"
+                            BorderBrush="{DynamicResource BadgeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="16,12">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border x:Name="DeepgramBadge" Style="{StaticResource BadgeStyle}" Visibility="Collapsed">
+                                    <TextBlock x:Name="DeepgramBadgeText" Style="{StaticResource BadgeTextStyle}" />
+                                </Border>
+                                <TextBlock Style="{StaticResource LabelStyle}">1. Deepgram key · <Hyperlink NavigateUri="https://console.deepgram.com/">Get key at console.deepgram.com</Hyperlink></TextBlock>
+                            </DockPanel>
+                            <TextBlock x:Name="DeepgramHelp"
+                                       Text="Sign up, open API Keys, create a key, then copy it and paste it here."
+                                       Style="{StaticResource HintStyle}"
+                                       Margin="0,2,0,6" />
+                            <Border x:Name="DeepgramInputBorder"
+                                    Background="{DynamicResource InputBackgroundBrush}"
+                                    BorderBrush="{DynamicResource InputBorderBrush}"
+                                    BorderThickness="1.25"
+                                    CornerRadius="8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox x:Name="DeepgramKeyBox"
+                                                 Style="{DynamicResource BrandPasswordBoxStyle}"
+                                                 AutomationProperties.Name="Deepgram API key"
+                                                 AutomationProperties.HelpText="{Binding Text, ElementName=DeepgramHelp}"
+                                                 PasswordChanged="OnKeyChanged" />
+                                    <TextBlock x:Name="DeepgramSavedText"
+                                               Grid.Column="1"
+                                               Text="Saved"
+                                               Style="{StaticResource HintStyle}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0"
+                                               Visibility="Collapsed" />
+                                    <Button x:Name="DeepgramRetryButton"
+                                            Grid.Column="1"
+                                            Content="Try again"
+                                            Style="{DynamicResource SecondaryActionButtonStyle}"
+                                            Margin="0,4,5,4"
+                                            Visibility="Collapsed"
+                                            AutomationProperties.Name="Try checking the Deepgram key again"
+                                            Click="OnPrimaryClick" />
+                                </Grid>
+                            </Border>
+
+                            <DockPanel Margin="0,12,0,0">
+                                <Border x:Name="GroqBadge" Style="{StaticResource BadgeStyle}" Visibility="Collapsed">
+                                    <TextBlock x:Name="GroqBadgeText" Style="{StaticResource BadgeTextStyle}" />
+                                </Border>
+                                <TextBlock Style="{StaticResource LabelStyle}">2. Groq key · <Hyperlink NavigateUri="https://console.groq.com/keys">Get key at console.groq.com</Hyperlink></TextBlock>
+                            </DockPanel>
+                            <TextBlock x:Name="GroqHelp"
+                                       Text="Sign up, open API Keys, create a key, then copy it and paste it here."
+                                       Style="{StaticResource HintStyle}"
+                                       Margin="0,2,0,6" />
+                            <Border x:Name="GroqInputBorder"
+                                    Background="{DynamicResource InputBackgroundBrush}"
+                                    BorderBrush="{DynamicResource InputBorderBrush}"
+                                    BorderThickness="1.25"
+                                    CornerRadius="8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox x:Name="GroqKeyBox"
+                                                 Style="{DynamicResource BrandPasswordBoxStyle}"
+                                                 AutomationProperties.Name="Groq API key"
+                                                 AutomationProperties.HelpText="{Binding Text, ElementName=GroqHelp}"
+                                                 PasswordChanged="OnKeyChanged" />
+                                    <TextBlock x:Name="GroqSavedText"
+                                               Grid.Column="1"
+                                               Text="Saved"
+                                               Style="{StaticResource HintStyle}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0"
+                                               Visibility="Collapsed" />
+                                    <Button x:Name="GroqRetryButton"
+                                            Grid.Column="1"
+                                            Content="Try again"
+                                            Style="{DynamicResource SecondaryActionButtonStyle}"
+                                            Margin="0,4,5,4"
+                                            Visibility="Collapsed"
+                                            AutomationProperties.Name="Try checking the Groq key again"
+                                            Click="OnPrimaryClick" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Stored encrypted for your Windows account. Each key is only ever sent to its own service."
+                               Style="{StaticResource HintStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+
+                <!-- 2: Microphone -->
+                <StackPanel x:Name="MicrophoneStep">
+                    <TextBlock Style="{StaticResource SubtitleStyle}"
+                               Text="Say a few words — the meter should move as you speak." />
+                    <Border Background="{DynamicResource CardBackgroundBrush}"
+                            BorderBrush="{DynamicResource BadgeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="18,16">
+                        <StackPanel>
+                            <DockPanel>
+                                <Border x:Name="HearingBadge" Style="{StaticResource BadgeStyle}">
+                                    <TextBlock x:Name="HearingBadgeText" Style="{StaticResource BadgeTextStyle}" />
+                                </Border>
+                                <TextBlock Text="Input level (Default Windows microphone)" Style="{StaticResource LabelStyle}" />
+                            </DockPanel>
+                            <UniformGrid x:Name="Meter" Rows="1" Height="10" Margin="-1,12,-1,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource NoteBadgeBackgroundBrush}"
+                            BorderBrush="{DynamicResource NoteBadgeForegroundBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="14,11"
+                            Margin="0,14,0,0">
+                        <TextBlock FontSize="13"
+                                   LineHeight="20"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource NoteBadgeForegroundBrush}"><Bold>&#x26A0;&#xFE0E; No movement?</Bold> Your mic may be muted or blocked. Check <Hyperlink NavigateUri="ms-settings:privacy-microphone">Windows Privacy &gt; Microphone</Hyperlink> and <Hyperlink NavigateUri="ms-settings:sound">Windows Sound Settings</Hyperlink>.</TextBlock>
+                    </Border>
+                </StackPanel>
+
+                <!-- 3: Trigger key -->
+                <StackPanel x:Name="TriggerKeyStep">
+                    <TextBlock Style="{StaticResource SubtitleStyle}"
+                               Text="Hold this key to dictate, or double-tap for Hands-free. You can change it anytime in Settings." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <RadioButton x:Name="RightAltChoice"
+                                     GroupName="SetupTriggerKey"
+                                     Tag="Right Alt"
+                                     Style="{StaticResource KeyChoiceStyle}"
+                                     AutomationProperties.Name="Right Alt, the default. Best for US keyboards">
+                            <StackPanel>
+                                <TextBlock Text="Right Alt (Default)" Style="{StaticResource LabelStyle}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Best for US keyboards" Style="{StaticResource HintStyle}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="RightCtrlChoice"
+                                     GroupName="SetupTriggerKey"
+                                     Tag="Right Ctrl"
+                                     Style="{StaticResource KeyChoiceStyle}"
+                                     AutomationProperties.Name="Right Ctrl. Best if Right Alt is AltGr">
+                            <StackPanel>
+                                <TextBlock Text="Right Ctrl" Style="{StaticResource LabelStyle}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Best if Right Alt is AltGr" Style="{StaticResource HintStyle}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 4: Vocabulary -->
+                <StackPanel x:Name="VocabularyStep">
+                    <TextBlock Style="{StaticResource SubtitleStyle}"
+                               Text="Your name, teammates, or jargon — one per line. Optional; you can edit your Vocabulary anytime." />
+                    <Border Style="{StaticResource TextAreaFocusRingStyle}">
+                        <Border Style="{StaticResource TextAreaBorderStyle}" Height="170">
+                            <Grid>
+                                <TextBox x:Name="VocabularyBox"
+                                         Style="{StaticResource TextAreaStyle}"
+                                         AutomationProperties.Name="Vocabulary, one word or name per line"
+                                         TextChanged="OnVocabularyChanged" />
+                                <TextBlock x:Name="VocabularyPlaceholder"
+                                           Text="Type a word…"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           IsHitTestVisible="False"
+                                           Margin="15,10" />
+                            </Grid>
+                        </Border>
+                    </Border>
+                    <TextBlock Text="Sent to Deepgram with each Dictation so these words are spelled right."
+                               Style="{StaticResource HintStyle}"
+                               Margin="0,8,0,0" />
+                </StackPanel>
+
+                <!-- 5: Practice Dictation -->
+                <StackPanel x:Name="PracticeStep">
+                    <TextBlock Style="{StaticResource SubtitleStyle}">Click in the box below, hold <Bold><Run x:Name="PracticeKeyRun" /></Bold>, say a sentence, and let go.</TextBlock>
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <Border Width="88" Height="84"
+                                    CornerRadius="16"
+                                    Background="{DynamicResource KeyBaseBrush}"
+                                    BorderBrush="{DynamicResource KeyEdgeBrush}"
+                                    BorderThickness="1,1,1,4">
+                                <Border Margin="7,5,7,8"
+                                        CornerRadius="11"
+                                        Background="{DynamicResource SurfaceBrush}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="PracticeKeyTransform" />
+                                    </Border.RenderTransform>
+                                    <Grid>
+                                        <Ellipse x:Name="PracticeLed"
+                                                 Width="9" Height="9"
+                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                 Margin="0,8,8,0"
+                                                 Fill="{DynamicResource IdleLedBrush}">
+                                            <Ellipse.Effect>
+                                                <DropShadowEffect x:Name="PracticeLedGlow"
+                                                                  Color="{DynamicResource ListeningLedColor}"
+                                                                  ShadowDepth="0"
+                                                                  BlurRadius="10"
+                                                                  Opacity="0" />
+                                            </Ellipse.Effect>
+                                        </Ellipse>
+                                        <TextBlock x:Name="PracticeKeyText"
+                                                   FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryInkBrush}"
+                                                   VerticalAlignment="Bottom"
+                                                   Margin="9,0,0,8" />
+                                    </Grid>
+                                </Border>
+                            </Border>
+                            <TextBlock x:Name="PracticeStateText"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource PrimaryInkBrush}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,6,0,0" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Style="{StaticResource TextAreaFocusRingStyle}">
+                            <Border Style="{StaticResource TextAreaBorderStyle}" Height="150">
+                                <TextBox x:Name="PracticeBox"
+                                         Style="{StaticResource TextAreaStyle}"
+                                         TextWrapping="Wrap"
+                                         AutomationProperties.Name="Practice Dictation" />
+                            </Border>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <Border x:Name="NoticeBanner"
+                        Margin="0,10,0,0"
+                        Padding="12,8"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="NoticeText"
+                               FontSize="12.5"
+                               TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

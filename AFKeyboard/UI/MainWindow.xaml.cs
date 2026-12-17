@@ -24,9 +24,9 @@ public partial class MainWindow : Window
     private const int WM_SETTINGCHANGE = 0x001A;
     private const double KeyDepressOffset = 4.0;
 
-    private enum BannerKind { Success, Error, Note }
+    internal enum BannerKind { Success, Error, Note }
 
-    private sealed record KeyFieldControls(
+    internal sealed record KeyFieldControls(
         Border Badge,
         TextBlock BadgeText,
         Border InputBorder,
@@ -40,6 +40,8 @@ public partial class MainWindow : Window
     private readonly Func<AppSettings, string?> _onSettingsChanged;
     private readonly KeyFieldControls _deepgramControls;
     private readonly KeyFieldControls _groqControls;
+    private readonly SetupView _setup;
+    private readonly System.Windows.Size _pageSize;
     private HwndSource? _hwndSource;
     private HomeState? _lastState;
     private CancellationTokenSource? _keyCheckCts;
@@ -66,12 +68,44 @@ public partial class MainWindow : Window
         InitializeComponent();
         _deepgramControls = new(DeepgramStatusBadge, DeepgramStatusText, DeepgramInputBorder, DeepgramSavedText, DeepgramRetryButton);
         _groqControls = new(GroqStatusBadge, GroqStatusText, GroqInputBorder, GroqSavedText, GroqRetryButton);
+        _pageSize = new(Width, Height);
+        SetupHost.Content = _setup = new SetupView(apiKeySettings, vocabulary, getSettings, onKeysSaved, onSettingsChanged);
+        _setup.Finished += () =>
+        {
+            ShowPage(MainPage.Home);
+            HomeNavButton.Focus();
+        };
+        Activated += (_, _) => _setup.OnWindowActivated();
         ApplyTheme();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
     }
 
+    public bool IsInSetup => SetupHost.Visibility == Visibility.Visible;
+
+    /// <summary>Starts first-run setup, or leaves it where it is if it's already open.</summary>
+    public void ShowSetup()
+    {
+        if (IsInSetup) return;
+        ShowPage(MainPage.Home);
+        NavBar.Visibility = HomeView.Visibility = Visibility.Collapsed;
+        SetupHost.Visibility = Visibility.Visible;
+        ResizeInPlace(new(620, Math.Min(510, SystemParameters.WorkArea.Height)));
+        _setup.Start();
+    }
+
+    /// <summary>Tells setup's practice step how a Dictation ended; null means the Cleaned Text went in.</summary>
+    public void ReportDictation(string? problem) => _setup.ReportDictation(problem);
+
     public void ShowPage(MainPage page)
     {
+        if (IsInSetup)
+        {
+            _setup.Stop();
+            SetupHost.Visibility = Visibility.Collapsed;
+            NavBar.Visibility = Visibility.Visible;
+            ResizeInPlace(_pageSize);
+        }
+
         HomeNavButton.Tag = page == MainPage.Home ? "Active" : null;
         VocabularyNavButton.Tag = page == MainPage.Vocabulary ? "Active" : null;
         SettingsNavButton.Tag = page == MainPage.Settings ? "Active" : null;
@@ -99,6 +133,7 @@ public partial class MainWindow : Window
 
         var previous = _lastState;
         _lastState = state;
+        _setup.UpdateState(state);
 
         KeyLabelText.Text = state.KeyLabel;
         AutomationProperties.SetName(KeyLabelText, $"Trigger key: {state.KeyLabel}");
@@ -169,6 +204,7 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
+            if (IsInSetup) ShowPage(MainPage.Home); // releases the mic; setup starts over next time if keys are missing
             return;
         }
         base.OnClosing(e);
@@ -177,9 +213,24 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         CancelPendingKeyCheck();
+        _setup.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _hwndSource?.RemoveHook(WndProc);
         base.OnClosed(e);
+    }
+
+    private void ResizeInPlace(System.Windows.Size size)
+    {
+        if (!double.IsNaN(Left)) // NaN until first shown, when Windows centres it
+        {
+            var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
+            var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
+            var highest = area.Top / dpi;
+            Left -= (size.Width - Width) / 2;
+            Top = Math.Clamp(Top - (size.Height - Height) / 2, highest, Math.Max(highest, area.Bottom / dpi - size.Height));
+        }
+        Width = size.Width;
+        Height = size.Height;
     }
 
     private void LoadVocabulary()
@@ -416,7 +467,7 @@ public partial class MainWindow : Window
         GroqRetryButton.IsEnabled = !checking;
     }
 
-    private void ApplyKeyDisplay(KeyCheckDisplay display, bool saved, KeyFieldControls controls)
+    internal static void ApplyKeyDisplay(KeyCheckDisplay display, bool saved, KeyFieldControls controls)
     {
         controls.Badge.Visibility = Visibility.Visible;
         switch (display.Status)
@@ -446,7 +497,7 @@ public partial class MainWindow : Window
         RaiseLiveRegionChanged(controls.BadgeText);
     }
 
-    private static void ClearKeyStatus(KeyFieldControls controls, bool showSaved)
+    internal static void ClearKeyStatus(KeyFieldControls controls, bool showSaved)
     {
         controls.Badge.Visibility = Visibility.Collapsed;
         controls.InputBorder.SetResourceReference(Border.BorderBrushProperty, "InputBorderBrush");
@@ -454,7 +505,7 @@ public partial class MainWindow : Window
         controls.RetryButton.Visibility = Visibility.Collapsed;
     }
 
-    private static void ShowBanner(Border banner, TextBlock textBlock, string message, BannerKind kind)
+    internal static void ShowBanner(Border banner, TextBlock textBlock, string message, BannerKind kind)
     {
         textBlock.Text = message;
         banner.Visibility = Visibility.Visible;
@@ -517,7 +568,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(ApplyTheme);
     }
 
-    private static void RaiseLiveRegionChanged(UIElement element)
+    internal static void RaiseLiveRegionChanged(UIElement element)
     {
         if (UIElementAutomationPeer.CreatePeerForElement(element) is { } peer)
             peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -528,6 +579,8 @@ public partial class MainWindow : Window
     private void OnVocabularyClick(object sender, RoutedEventArgs e) => ShowPage(MainPage.Vocabulary);
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => ShowPage(MainPage.Settings);
+
+    private void OnRunSetupClick(object sender, RoutedEventArgs e) => ShowSetup();
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

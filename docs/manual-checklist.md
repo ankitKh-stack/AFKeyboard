@@ -15,9 +15,21 @@ Run `install.ps1` first, so you're checking the new build ([README](../README.md
 ## Branded window & accessibility
 
 - [ ] **Live Trigger feedback:** with Home visible, press Right Alt in another app — the on-screen key depresses, the orange LED lights only while listening (off when idle or thinking), and the window never takes focus.
-- [ ] **Missing API keys:** temporarily move `keys.bin` aside and open AFKeyboard — Home shows "Add your API keys to start" and **Open Settings**; saving keys returns Home to Ready.
+- [ ] **Missing API keys:** temporarily move `keys.bin` aside, then choose **Settings…** in the tray menu and go to Home — it shows "Add your API keys to start" with **Open Settings** and **Run Setup**; saving keys returns Home to Ready.
 - [ ] **Light and dark:** switch Windows between Light and Dark mode while the window is open — the window updates live.
 - [ ] **Keyboard-only, screen reader, 200% DPI, animations:** Tab through all controls (visible high-contrast focus ring), test with Narrator, test at 200% scaling, and toggle Windows' "Animation effects" off (keycap snaps without animation).
+
+## First-run setup
+
+Exit AFKeyboard and move `keys.bin` out of `%APPDATA%\AFKeyboard` first; put it back afterwards.
+
+- [ ] **Opens when keys are missing:** open AFKeyboard — setup shows at step 1. Close it and open AFKeyboard again: step 1 again. Pressing the Trigger key while it's closed opens it too.
+- [ ] **Keys:** both links open the right page. A wrong key says "Wrong key"; with Wi-Fi off, both say "Couldn't check · No internet" and **Try again** works once it's back. Only two accepted keys lead to step 2.
+- [ ] **Microphone:** the meter moves as you speak and "Hearing you" appears. Block or mute the mic: no movement. Follow the links to fix it and come back: the meter moves again. Windows' mic-in-use icon goes away after this step.
+- [ ] **Trigger key and Vocabulary:** Right Ctrl and your words are there in Settings and Vocabulary afterwards; **Skip** changes nothing.
+- [ ] **Practice Dictation:** hold the Trigger key and talk — the on-screen key lights up, the text lands in the box and "Practice Dictation inserted" shows. With the mic muted it says "No sound, check mic".
+- [ ] **Finish:** goes to Home. Exit and reopen: Home, not setup.
+- [ ] **Keyboard-only and Narrator:** go through all five steps without the mouse; Narrator reads each step's heading, the key check results and the practice result.
 
 ## Apps
 

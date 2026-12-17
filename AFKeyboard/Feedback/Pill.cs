@@ -150,7 +150,7 @@ public sealed class Pill : Form
     }
 
     // Peak on a -50..0 dB scale, so speech fills the bar instead of flickering near its left edge.
-    private static float LevelToBar(float peak) =>
+    public static float LevelToBar(float peak) =>
         peak <= 0 ? 0 : Math.Clamp((20 * MathF.Log10(peak) + 50) / 50, 0, 1);
 
     private void DrawLock(Graphics g, Rectangle r)

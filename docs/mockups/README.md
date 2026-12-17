@@ -50,3 +50,12 @@ Design reference for the branded WPF window (#16–#20, #22–#23), recording pi
 - **Font family**: **Familjen Grotesk** (weights 400, 500, 600, 700)
 - **License**: **SIL Open Font License 1.1 (OFL-1.1)** — free to bundle inside the desktop app and MSIX package (include `OFL.txt` with the bundled font files).
 - **Accessibility**: All layouts scale cleanly at 100%–200% Windows DPI, expose visible keyboard focus rings, and respect Windows' "Animation effects" setting.
+
+## Implementation Notes
+
+- **Pill note icon (#21)**: Use a clipboard icon for clipboard-related notes (`Copied, press Ctrl+V`, `Copied, window changed`) and an **info icon** for `"Not cleaned"`.
+- **Countdown (#21)**: The `≤10s` countdown applies to both hold-to-talk and Hands-free Dictations (showing the lock icon only when Hands-free is active).
+- **Terminology (#16–#21)**: Follow [GLOSSARY.md](../../GLOSSARY.md) in code and user-facing copy (`Dictation` / `Listening` rather than `Recording`; `Trigger`, `Hands-free`, `Vocabulary`, `Insertion`).
+- **Dark-surface icons (#23)**: Keep the light keycap at 16px for dark-taskbar tray legibility; use the charcoal keycap direction for larger dark-surface App/Store assets where separate light/dark variants are supported.
+- **Single source of truth**: Treat the hex values in the token table above as canonical over any rounded values in the PNG annotations.
+

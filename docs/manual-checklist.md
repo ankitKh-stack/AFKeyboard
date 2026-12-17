@@ -2,7 +2,14 @@
 
 Run this before daily-driving a new build. It covers what the automated tests can't: the real keyboard, mic, windows and other apps. It can't be scripted, because the keyboard hook ignores injected key presses.
 
-Exit any AFKeyboard already in the tray first, then start the published `.exe` ([README](../README.md#daily-use)). Copy the list into the ticket or a note and tick it there. Anything that fails is fixed or gets its own ticket.
+Run `install.ps1` first, so you're checking the new build ([README](../README.md#install-update-and-remove)). Copy the list into the ticket or a note and tick it there. Anything that fails is fixed or gets its own ticket.
+
+## Opening it
+
+- [ ] **Start menu:** exit AFKeyboard from the tray, then search for it in the Start menu. It has its own icon there and in the tray, and opens with no terminal window.
+- [ ] **Opening it twice:** open it from the Start menu again. It says it's already in the tray, and there's still one tray icon.
+- [ ] **Sign-in:** sign out and back in. The tray icon appears by itself, and AFKeyboard is listed in Settings → Apps → Startup.
+- [ ] **Update:** run `install.ps1` while it's open. It comes back by itself, with your API keys and Vocabulary still there.
 
 ## Apps
 

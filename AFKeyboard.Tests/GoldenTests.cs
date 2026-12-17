@@ -72,7 +72,7 @@ public sealed class GoldenTests(ITestOutputHelper output)
         Assert.True(keys is not null, "No API keys stored: run AFKeyboard once and paste them in Settings.");
 
         var providers = new Providers(transcript);
-        var pipeline = new DictationPipeline(new HttpClient(providers), keys);
+        var pipeline = new DictationPipeline(new HttpClient(providers), keys, Keyterms.BuiltIn);
         var result = await pipeline.RunAsync(wav, default);
         for (var tries = 1; providers.RateLimitedFor is { TotalMinutes: <= 1 } wait && tries < 4; tries++) // a per-minute limit is worth waiting out, a daily one isn't
         {

@@ -44,7 +44,7 @@ A buildable spec for a personal, English-only **Windows v1** of the core Dictati
 
 - iOS build: no Mac or iPhone available (architecture must still not rule it out; see ticket 04).
 - Android build: gets its own map after this destination. That map also owns storing API keys on the phone and the route from the Windows v1 to Android, so this map doesn't wait on them.
-- Extras: personal dictionary, snippets, voice commands, Dictation history, per-app tones.
+- Extras: snippets, voice commands, Dictation history, per-app tones.
 - Sharing the app with other people: its own later map, which **starts with a backend** (direct calls put keys on the device). Leanings for it are in [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md): full proxy, C# ASP.NET Core, invited users with per-user tokens first.
 - Accounts, billing, app-store release.
 - Languages other than English.

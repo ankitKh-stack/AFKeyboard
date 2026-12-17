@@ -6,7 +6,7 @@ Speech goes to Deepgram (nova-3) for the Raw Transcript, then to Groq (`openai/g
 
 > **Personal build. Never share it:** it holds your API keys on the device.
 
-Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
+Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
 
 ## Status
 
@@ -17,7 +17,8 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 - Done: Insertion fallbacks ([#7](https://github.com/ankitKh-stack/AFKeyboard/issues/7)): if another window has focus by the time the text is ready, or the target runs as admin, the text is left on the clipboard and the pill says so.
 - Done: recover the last Dictation ([#8](https://github.com/ankitKh-stack/AFKeyboard/issues/8)): the tray menu can retry a failed Dictation or copy the last text again, until the next Dictation is processed (a stray tap or Esc keeps them) or the app exits.
 - Done: golden set ([#9](https://github.com/ankitKh-stack/AFKeyboard/issues/9)): known Dictations run through the real providers on demand, see [Golden set](#golden-set).
-- Planned: the rest of the v1 tickets, see [open issues](https://github.com/ankitKh-stack/AFKeyboard/issues).
+- Done: editable Vocabulary ([#11](https://github.com/ankitKh-stack/AFKeyboard/issues/11)): add names and words from the tray, see [Vocabulary](#vocabulary).
+- Done: opens like any other app ([#12](https://github.com/ankitKh-stack/AFKeyboard/issues/12)): one script installs it to the Start menu and starts it at sign-in, see [Install, update and remove](#install-update-and-remove).
 
 ## Requirements
 
@@ -32,6 +33,8 @@ Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Insertion) are defined 
 dotnet run --project AFKeyboard
 ```
 
+This is for development; for daily use, [install it](#install-update-and-remove). Only one copy runs at a time, so exit AFKeyboard from the tray first.
+
 On first run with no keys, the settings window opens: paste both keys once. After that, use the tray icon to reopen it.
 
 ```powershell
@@ -40,45 +43,60 @@ dotnet test
 
 Runs the offline xUnit tests. There's no CI, so run them before committing.
 
+### Vocabulary
+
+If a name or word keeps being mis-heard, add it under **Vocabulary…** in the tray menu, one per line, spelled the way you want it. It applies from the next Dictation. The list starts with 20 built-in terms, which you can edit or remove.
+
+Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 35 single names or 25 full names on top of the built-in terms.
+
 ### Golden set
 
 ```powershell
 dotnet test --filter Golden
 ```
 
-Run this after any change to the cleanup prompt, the keyterms or a provider setting. It uses your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
+Run this after any change to the cleanup prompt, the built-in keyterms or a provider setting. It uses the built-in keyterms rather than your Vocabulary, your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
 
 - Nine text cases go through cleanup only.
 - Your own recordings go through the whole pipeline. They live in `testdata/voice/`, which is gitignored: back it up yourself.
 
 To add a recording, save a WAV there (Windows Sound Recorder can, with its format set to WAV) and add its expected note to `VoiceNotes` in `AFKeyboard.Tests/GoldenTests.cs`.
 
-### Daily use
+### Install, update and remove
 
 ```powershell
-dotnet publish AFKeyboard -c Release
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Builds one file, `AFKeyboard/bin/Release/net10.0-windows/win-x64/publish/AFKeyboard.exe`. It uses the .NET 10 runtime that came with the SDK. Exit AFKeyboard from the tray before publishing again, or the file is locked. No installer, signing or auto-update.
+Run it from the repo root, in a normal (not admin) terminal. It builds AFKeyboard, installs it to `%LOCALAPPDATA%\Programs\AFKeyboard`, adds it to the Start menu, sets it to start when you sign in, and opens it. It uses the .NET 10 runtime that came with the SDK. No signing or auto-update.
+
+- **Update:** run it again after code changes. It closes AFKeyboard if it's open and starts the new version. Your API keys and Vocabulary are kept.
+- **Don't start at sign-in:** turn AFKeyboard off in Windows Settings → Apps → Startup. Updates leave it off.
+- **Remove:** exit AFKeyboard from the tray, then run:
+
+```powershell
+Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\AFKeyboard", "$([Environment]::GetFolderPath('Programs'))\AFKeyboard.lnk", "$([Environment]::GetFolderPath('Startup'))\AFKeyboard.lnk"
+```
+
+That keeps your API keys and Vocabulary. To delete them too:
+
+```powershell
+Remove-Item -Recurse "$env:APPDATA\AFKeyboard"
+```
 
 Run the [manual checklist](docs/manual-checklist.md) on a new build before relying on it.
-
-To launch it at sign-in, put a shortcut in the Startup folder (run this from the repo root; delete the shortcut to undo it):
-
-```powershell
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\AFKeyboard.lnk"); $s.TargetPath = "$PWD\AFKeyboard\bin\Release\net10.0-windows\win-x64\publish\AFKeyboard.exe"; $s.Save()
-```
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `Settings/KeyStore.cs` (DPAPI key storage) |
+| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `VocabularyForm.cs`, `Settings/` (DPAPI key storage, the Vocabulary file) |
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
+| `install.ps1` | Installs or updates the app for the current user |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |
-| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and keyterms (the only code that knows the providers) |
+| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and built-in keyterms (the only code that knows the providers) |
 | `AFKeyboard/Insertion/` | Pastes Cleaned Text into the target window, or leaves it on the clipboard |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
 | `docs/manual-checklist.md` | Hands-on checks for a new build |
@@ -87,6 +105,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetF
 ## Privacy
 
 - API keys are encrypted with DPAPI (current Windows user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs.
+- Your Vocabulary is plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo. All of it is sent to Deepgram with each Dictation.
 - Audio stays in memory only and is never written to disk. A failed Dictation's audio, and the last text, are kept in memory until the next Dictation is processed or the app exits, so you can retry or copy from the tray.
 - The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed.
 - Each Dictation's audio is sent to Deepgram and its transcript to Groq.

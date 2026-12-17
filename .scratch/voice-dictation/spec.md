@@ -1,6 +1,6 @@
 # Spec: AFKeyboard Windows v1
 
-The buildable spec at the end of the [voice-dictation map](map.md). Every rule here was decided in one of the map's tickets. The ticket named after a section holds the reasoning; this spec only states what to build. Terms follow [GLOSSARY.md](../../GLOSSARY.md): Dictation, Trigger, Hands-free, Raw Transcript, Cleaned Text, Insertion.
+The buildable spec at the end of the [voice-dictation map](map.md). Every rule here was decided in one of the map's tickets. The ticket named after a section holds the reasoning; this spec only states what to build. Terms follow [GLOSSARY.md](../../GLOSSARY.md): Dictation, Trigger, Hands-free, Raw Transcript, Cleaned Text, Vocabulary, Insertion.
 
 ## 1. What it is
 
@@ -8,7 +8,7 @@ A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text ap
 
 **Done means:** daily use in Notepad, Chrome, VS Code and Discord, within ~2 s, good enough to prefer speaking over typing a paragraph.
 
-**Not in v1:** Android/iOS, other languages, a personal dictionary, snippets, voice commands, history, per-app tones, accounts, billing, installers, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
+**Not in v1:** Android/iOS, other languages, snippets, voice commands, history, per-app tones, accounts, billing, an installer package, a main window, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
 
 ## 2. Stack and layout
 
@@ -21,7 +21,7 @@ A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text ap
 |---|---|---|
 | `Trigger/` | Keyboard hook + Trigger state machine | No |
 | `Audio/` | Recording, mic level, silence check | No |
-| `Pipeline/` | Audio in → Cleaned Text or a failure out. Deepgram, Groq, the cleanup prompt, keyterms, retries | **Only this folder** |
+| `Pipeline/` | Audio in → Cleaned Text or a failure out. Deepgram, Groq, the cleanup prompt, the built-in keyterms and their limit, retries | **Only this folder** |
 | `Insertion/` | Putting text into the target window, fallbacks | No |
 | UI (tray, pill, settings) | WinForms | No |
 
@@ -61,7 +61,9 @@ Two steps, upload-after (the whole WAV is sent after release, no streaming).
 
 **Step 1: speech-to-text (Deepgram).**
 `POST https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en` plus one `keyterm=` parameter per term. Headers: `Authorization: Token <key>`, `Content-Type: audio/wav`, body = the WAV. Leave out `encoding`/`sample_rate` (they come from the WAV header). Don't use `dictation`, `filler_words` or `multi`. The Raw Transcript is `results.channels[0].alternatives[0].transcript`.
-- **Keyterms:** a fixed list (20–50 of the user's proper nouns and jargon, e.g. Groq, Deepgram, names) in a repo text file, `Pipeline/keyterms.txt`, embedded at build. It costs +$0.0013/min.
+- **Keyterms:** the user's whole Vocabulary (§8), sent with every Dictation; there's no retrieval step. It costs +$0.0013/min. Until the user saves their own list, it's the 20 built-in terms in `Pipeline/keyterms.txt`, embedded at build.
+- **Limit:** Deepgram rejects a request with more than 500 tokens of keyterms (a 400), and recommends 20–50 terms. It doesn't publish its tokenizer, so the app counts the worst case: 1 per letter, digit or space, 4 per other character, plus 1 per term. *Measured 2026-12-16: ordinary names cost about half that, so the app stops at roughly 50 single names or 30 full names where Deepgram would take about twice as many.*
+- Cleanup never sees the Vocabulary: correcting names there could turn a correctly heard word into a similar name.
 
 **Step 2: cleanup (Groq).**
 `POST https://api.groq.com/openai/v1/chat/completions` with `model: "openai/gpt-oss-120b"`, `temperature: 0`, `reasoning_effort: "low"`.
@@ -112,6 +114,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 - **Tray icon** (`NotifyIcon`) menu:
   - **Retry last Dictation**: enabled when the last Dictation failed and its audio is still in memory.
   - **Copy last Dictation**: copies the last Cleaned Text.
+  - **Vocabulary…**
   - **Settings…**
   - **Exit**
 
@@ -119,7 +122,8 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 
 *From [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
 
-- **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. There are no other settings (the Trigger key is fixed).
+- **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. The only other thing the user can change is the Vocabulary (the Trigger key is fixed).
+- **Vocabulary window:** one name or word per line, starting with the built-in terms, any of which can be edited or removed. Blank lines and duplicates (ignoring case) are dropped. A list over the limit (§5) isn't saved, and the window says why. It's stored as plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo, and applies from the next Dictation. If the file is missing, unreadable or over the limit, Dictation uses the built-in terms; if it's unreadable, the window warns before a save replaces it.
 - On first run with no keys, open the settings window.
 - **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation is processed or the app exits (for Retry); a stray tap or a recording cancelled with Esc doesn't clear it. The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
 
@@ -130,6 +134,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 - **Automated (xUnit, offline):**
   - Trigger state machine: one test per rule in §3.
   - `Pipeline/` failure rules from §5, through a fake `HttpMessageHandler`.
+  - The Vocabulary: loading, saving, the limit, and what's sent to Deepgram.
   - Silence check, on three committed fixtures (silence, all-zero muted mic, quiet speech).
 - **Golden set (real providers, run by hand** with `dotnet test --filter Golden`, after any change to the prompt, keyterms or provider settings):
   - The 9 text cases in [golden-cleanup-cases.md](golden-cleanup-cases.md), cleanup only. The question and email cases guard against cleanup acting on the transcript.
@@ -143,10 +148,14 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
   - Esc cancels, both while recording and while processing.
   - A muted or unplugged mic gives "No sound, check mic".
   - Wi-Fi off gives "No connection".
+  - It opens from the Start menu and at sign-in, and opening it twice doesn't start a second copy.
 
 ## 10. Build and run
 
-- A self-built `.exe` (`dotnet publish`), with an optional shortcut in the Startup folder. No installer, no signing, no auto-update.
+- **`install.ps1`**, run once and again after code changes, without admin rights (it refuses to run as admin): builds one `.exe` (`dotnet publish`), closes AFKeyboard if it's open, copies the `.exe` to `%LOCALAPPDATA%\Programs\AFKeyboard`, puts shortcuts in the Start menu and the Startup folder, and starts it. It never touches `%APPDATA%\AFKeyboard`, so the API keys and Vocabulary survive. No installer package, no signing, no auto-update.
+- The user turns off starting at sign-in in Windows' Startup apps settings; running the script again doesn't turn it back on.
+- It stays a tray app with no main window. The `.exe`, the Start menu and the tray share one icon, `AFKeyboard/AFKeyboard.ico`.
+- **One copy at a time:** opening it while it's running says it's already in the tray, then exits. Two copies would both answer the Trigger.
 - Windows mic privacy must allow desktop apps (ticket 06 found it blocked, and silence produced made-up text).
 
 ## 11. Tune during the build
@@ -154,7 +163,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 These are measured, not decided:
 
 1. The silence threshold (§4).
-2. The keyterm list contents, and their latency effect. *Measured 2026-12-13 on 5 recordings: without the list "Groq" comes back as "Croc"; with it, right every time, and Deepgram is no slower (median 240 ms with, 340 ms without, within the run-to-run noise).*
+2. The built-in keyterm list, and their latency effect. *Measured 2026-12-13 on 5 recordings: without the list "Groq" comes back as "Croc"; with it, right every time, and Deepgram is no slower (median 240 ms with, 340 ms without, within the run-to-run noise).*
 3. An A/B of a regional `language` code against `en` on your recordings. *Measured 2026-12-13: `en-US`, `en-GB` and `en-IN` gave the same Raw Transcripts as `en` on all 5, so it stays `en`.*
 4. Optionally, trimming leading and trailing silence with a 200–300 ms pad.
 

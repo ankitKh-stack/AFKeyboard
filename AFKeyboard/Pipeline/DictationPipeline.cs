@@ -12,17 +12,15 @@ public enum PipelineFailure { NoConnection, ServiceError, BadApiKey, NothingHear
 /// <summary>With no Failure, a null CleanedText means only cleanup failed: the Raw Transcript is still good to insert.</summary>
 public sealed record PipelineResult(string RawTranscript, string? CleanedText, PipelineFailure? Failure = null);
 
-/// <summary>WAV in, Cleaned Text or a failure out. The only code that knows Deepgram and Groq exist.</summary>
-public sealed class DictationPipeline(HttpClient http, ApiKeys keys)
+/// <summary>WAV in, Cleaned Text or a failure out. The only code that calls Deepgram and Groq.</summary>
+public sealed class DictationPipeline(HttpClient http, ApiKeys keys, IEnumerable<string> keyterms)
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly string CleanupPrompt = ReadResource("cleanup-prompt.txt");
 
-    private static readonly string ListenUrl = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en"
-        + string.Concat(ReadResource("keyterms.txt")
-            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(term => "&keyterm=" + Uri.EscapeDataString(term)));
+    private readonly string _listenUrl = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en"
+        + string.Concat(keyterms.Select(term => "&keyterm=" + Uri.EscapeDataString(term)));
 
     /// <summary>Provider failures come back in the result; only cancelling <paramref name="ct"/> throws.</summary>
     public async Task<PipelineResult> RunAsync(byte[] wav, CancellationToken ct)
@@ -61,7 +59,7 @@ public sealed class DictationPipeline(HttpClient http, ApiKeys keys)
 
     private HttpRequestMessage TranscribeRequest(byte[] wav)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, ListenUrl) { Content = new ByteArrayContent(wav) };
+        var request = new HttpRequestMessage(HttpMethod.Post, _listenUrl) { Content = new ByteArrayContent(wav) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Token", keys.Deepgram);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         return request;
@@ -115,7 +113,7 @@ public sealed class DictationPipeline(HttpClient http, ApiKeys keys)
         return JsonDocument.Parse(body).RootElement;
     }
 
-    private static string ReadResource(string name)
+    internal static string ReadResource(string name)
     {
         using var stream = typeof(DictationPipeline).Assembly.GetManifestResourceStream($"AFKeyboard.Pipeline.{name}")!;
         return new StreamReader(stream).ReadToEnd();

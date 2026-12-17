@@ -53,7 +53,7 @@ public sealed class PipelineTests
     {
         var fake = new FakeProviders();
         arrange?.Invoke(fake);
-        var result = await new DictationPipeline(new HttpClient(fake), new ApiKeys("dg-key", "gsk-key")).RunAsync(Wav, ct);
+        var result = await new DictationPipeline(new HttpClient(fake), new ApiKeys("dg-key", "gsk-key"), ["Priya", "R&D, Siobhán"]).RunAsync(Wav, ct);
         return (result, fake);
     }
 
@@ -77,9 +77,7 @@ public sealed class PipelineTests
         Assert.Equal("nova-3", query["model"]);
         Assert.Equal("true", query["smart_format"]);
         Assert.Equal("en", query["language"]);
-        var keyterms = query.GetValues("keyterm")!;
-        Assert.Contains("Deepgram", keyterms);
-        Assert.Contains("Groq", keyterms);
+        Assert.Equal(["Priya", "R&D, Siobhán"], query.GetValues("keyterm")!);
         Assert.Null(query["encoding"]);
         Assert.Equal("Token dg-key", request.Headers.Authorization!.ToString());
         Assert.Equal("audio/wav", request.Content!.Headers.ContentType!.MediaType);

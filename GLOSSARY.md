@@ -24,6 +24,10 @@ _Avoid_: Transcription, output
 The Raw Transcript after AI cleanup (filler words removed, punctuation and formatting fixed); what gets inserted.
 _Avoid_: Final text, polished text
 
+**Vocabulary**:
+The user's own list of names and words that speech-to-text should listen for; it shapes the Raw Transcript, never the cleanup.
+_Avoid_: Dictionary, keyterms (the provider's name for what's sent)
+
 **Insertion**:
 Placing Cleaned Text at the cursor of the app the user is currently in.
 _Avoid_: Typing, pasting, injection

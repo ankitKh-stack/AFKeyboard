@@ -785,6 +785,48 @@
                             </Grid>
                         </StackPanel>
                     </Border>
+
+                    <!-- Footer: version note and Copy problem details -->
+                    <Grid Margin="2,14,2,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="VersionFooterText"
+                                   Grid.Column="0"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0" />
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <Border x:Name="CopiedProblemBadge"
+                                    Background="{DynamicResource SuccessBadgeBackgroundBrush}"
+                                    CornerRadius="6"
+                                    Padding="8,4"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="CopiedProblemText"
+                                           Text="&#x2713; Copied"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource SuccessBadgeForegroundBrush}"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </Border>
+                            <Button x:Name="CopyProblemDetailsButton"
+                                    Content="Copy problem details"
+                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                    Background="{DynamicResource SurfaceBrush}"
+                                    FontSize="12.5"
+                                    Padding="12,6"
+                                    AutomationProperties.Name="Copy problem details"
+                                    AutomationProperties.HelpText="Copies app version, Windows version, and recent safe error summaries to your clipboard. Nothing is sent automatically."
+                                    Click="OnCopyProblemDetailsClick" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 

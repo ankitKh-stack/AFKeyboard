@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -6,6 +7,9 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using AFKeyboard.Diagnostics;
+using AFKeyboard.Insertion;
 using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
 using AFKeyboard.Trigger;
@@ -38,6 +42,8 @@ public partial class MainWindow : Window
     private readonly Func<AppSettings> _getSettings;
     private readonly Action _onKeysSaved;
     private readonly Func<AppSettings, string?> _onSettingsChanged;
+    private readonly Func<string> _getProblemReport;
+    private readonly DispatcherTimer _copiedTimer;
     private readonly KeyFieldControls _deepgramControls;
     private readonly KeyFieldControls _groqControls;
     private readonly SetupView _setup;
@@ -58,14 +64,23 @@ public partial class MainWindow : Window
         VocabularyStore vocabulary,
         Func<AppSettings> getSettings,
         Action onKeysSaved,
-        Func<AppSettings, string?> onSettingsChanged)
+        Func<AppSettings, string?> onSettingsChanged,
+        Func<string> getProblemReport)
     {
         _apiKeySettings = apiKeySettings;
         _vocabulary = vocabulary;
         _getSettings = getSettings;
         _onKeysSaved = onKeysSaved;
         _onSettingsChanged = onSettingsChanged;
+        _getProblemReport = getProblemReport;
         InitializeComponent();
+        VersionFooterText.Text = $"Version {ProblemLog.AppVersion()} \u00B7 Nothing is ever sent automatically";
+        _copiedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+        _copiedTimer.Tick += (_, _) =>
+        {
+            _copiedTimer.Stop();
+            CopiedProblemBadge.Visibility = Visibility.Collapsed;
+        };
         _deepgramControls = new(DeepgramStatusBadge, DeepgramStatusText, DeepgramInputBorder, DeepgramSavedText, DeepgramRetryButton);
         _groqControls = new(GroqStatusBadge, GroqStatusText, GroqInputBorder, GroqSavedText, GroqRetryButton);
         _pageSize = new(Width, Height);
@@ -212,6 +227,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _copiedTimer.Stop();
         CancelPendingKeyCheck();
         _setup.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
@@ -351,6 +367,8 @@ public partial class MainWindow : Window
         ClearKeyStatus(_deepgramControls, showSaved: saved is not null);
         ClearKeyStatus(_groqControls, showSaved: saved is not null);
         SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+        _copiedTimer.Stop();
+        CopiedProblemBadge.Visibility = Visibility.Collapsed;
 
         var settings = _getSettings();
         _loadingSettings = true;
@@ -381,6 +399,25 @@ public partial class MainWindow : Window
             return;
 
         ApplySettingsChange(_getSettings() with { SoundsEnabled = SoundsToggle.IsChecked == true });
+    }
+
+    private void OnCopyProblemDetailsClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Inserter.Copy(_getProblemReport());
+            SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+            CopiedProblemBadge.Visibility = Visibility.Visible;
+            RaiseLiveRegionChanged(CopiedProblemText);
+            _copiedTimer.Stop();
+            _copiedTimer.Start();
+        }
+        catch (ExternalException)
+        {
+            _copiedTimer.Stop();
+            CopiedProblemBadge.Visibility = Visibility.Collapsed;
+            ShowBanner(SettingsNoticeBanner, SettingsNoticeText, "Couldn't copy problem details — another app is using the clipboard.", BannerKind.Error);
+        }
     }
 
     private void ApplySettingsChange(AppSettings updated)

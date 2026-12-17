@@ -19,6 +19,13 @@ Run `install.ps1` first, so you're checking the new build ([README](../README.md
 - [ ] **Light and dark:** switch Windows between Light and Dark mode while the window is open — the window updates live.
 - [ ] **Keyboard-only, screen reader, 200% DPI, animations:** Tab through all controls (visible high-contrast focus ring), test with Narrator, test at 200% scaling, and toggle Windows' "Animation effects" off (keycap snaps without animation).
 
+## Pill & sounds
+
+- [ ] **Listening, Hands-free, countdown, thinking:** hold the Trigger key (orange LED + waveform bars), double-tap for Hands-free (adds lock icon), hold past 1m50s (neutral countdown `10s`…`1s`), and release (3 neutral dots with zero orange).
+- [ ] **Problem messages:** errors ("No connection", "Check API key", "No sound, check mic") show solid crimson with a white `✕` circle; clipboard notes ("Copied, press Ctrl+V", "Copied, window changed") show slate-blue with a clipboard icon; "Not cleaned" shows slate-blue with an info icon — none use orange or amber.
+- [ ] **Light and dark, multi-monitor, DPI:** switch Windows Light/Dark mode and check the pill on monitors at 100%–200% scaling; it appears bottom-centre on the focused window's monitor, renders sharp, never steals focus, and lets clicks pass straight through.
+- [ ] **Redesigned sounds:** start chime is short, soft and tactile; error tone is a short, quiet low double-tap; turning **Sounds** off silences both.
+
 ## First-run setup
 
 Exit AFKeyboard and move `keys.bin` out of `%APPDATA%\AFKeyboard` first; put it back afterwards.
@@ -61,3 +68,4 @@ Hold Right Alt, say the sentence, release. The text should appear once, at the c
 - [ ] **Mic muted** in Windows sound settings: "No sound, check mic".
 - [ ] **Mic unplugged**, or disabled in Windows sound settings: "No sound, check mic".
 - [ ] **Wi-Fi off:** "No connection". With Wi-Fi back on, **Retry last Dictation** in the tray menu inserts the text.
+- [ ] **Copy problem details:** in Settings, click **Copy problem details** — `✓ Copied` appears, and pasting into Notepad shows the app version, Windows version, and recent errors (time, step, kind, HTTP status) with no speech, Vocabulary, keys, or response bodies.

@@ -14,4 +14,23 @@ public sealed class PillTests
     {
         Assert.Equal(secondsLeft, Pill.SecondsLeft(recordingStartedAt: 5000, now: 5000 + elapsedMs));
     }
+
+    [Fact]
+    public void Level_to_bar_maps_silence_to_zero_and_clamps_full_scale_to_one()
+    {
+        Assert.Equal(0f, Pill.LevelToBar(0f));
+        Assert.Equal(0f, Pill.LevelToBar(-0.1f));
+        Assert.Equal(1f, Pill.LevelToBar(1f));
+        Assert.Equal(1f, Pill.LevelToBar(2f));
+        Assert.InRange(Pill.LevelToBar(0.1f), 0.55f, 0.65f); // -20 dB => 0.6
+    }
+
+    [Theory]
+    [InlineData("Copied, press Ctrl+V", PillMessageIcon.Clipboard)]
+    [InlineData("Copied, window changed", PillMessageIcon.Clipboard)]
+    [InlineData("Not cleaned", PillMessageIcon.Info)]
+    public void Note_messages_pick_clipboard_or_info_icon(string text, PillMessageIcon expected)
+    {
+        Assert.Equal(expected, Pill.NoteIconFor(text));
+    }
 }

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AFKeyboard.Diagnostics;
 using AFKeyboard.Settings;
 
 namespace AFKeyboard.Pipeline;
@@ -13,7 +14,7 @@ public enum PipelineFailure { NoConnection, ServiceError, BadApiKey, NothingHear
 public sealed record PipelineResult(string RawTranscript, string? CleanedText, PipelineFailure? Failure = null);
 
 /// <summary>WAV in, Cleaned Text or a failure out. The only code that calls Deepgram and Groq.</summary>
-public sealed class DictationPipeline(HttpClient http, ApiKeys keys, IEnumerable<string> keyterms)
+public sealed class DictationPipeline(HttpClient http, ApiKeys keys, IEnumerable<string> keyterms, ProblemLog? problems = null)
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 
@@ -30,26 +31,44 @@ public sealed class DictationPipeline(HttpClient http, ApiKeys keys, IEnumerable
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             Trace.WriteLine($"AFKeyboard: speech-to-text failed: {e}");
-            return new PipelineResult("", null, e switch
-            {
-                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => PipelineFailure.BadApiKey,
-                HttpRequestException { StatusCode: null } or OperationCanceledException => PipelineFailure.NoConnection, // unreachable or timed out
-                _ => PipelineFailure.ServiceError,
-            });
+            var (failure, kind, status) = ClassifyException(e);
+            problems?.Record(ProblemStep.SpeechToText, kind, status);
+            return new PipelineResult("", null, failure);
         }
-        if (string.IsNullOrWhiteSpace(raw)) return new PipelineResult(raw, null, PipelineFailure.NothingHeard);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            problems?.Record(ProblemStep.SpeechToText, ProblemKind.NothingHeard);
+            return new PipelineResult(raw, null, PipelineFailure.NothingHeard);
+        }
 
         try
         {
             var cleaned = await CleanUpAsync(raw, ct);
-            return new PipelineResult(raw, cleaned, cleaned == "" ? PipelineFailure.NothingHeard : null);
+            if (cleaned == "")
+            {
+                problems?.Record(ProblemStep.Cleanup, ProblemKind.NothingHeard);
+                return new PipelineResult(raw, cleaned, PipelineFailure.NothingHeard);
+            }
+            return new PipelineResult(raw, cleaned);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             Trace.WriteLine($"AFKeyboard: cleanup failed: {e}");
+            var (_, kind, status) = ClassifyException(e);
+            problems?.Record(ProblemStep.Cleanup, kind, status);
             return new PipelineResult(raw, null);
         }
     }
+
+    private static (PipelineFailure Failure, ProblemKind Kind, int? HttpStatus) ClassifyException(Exception e) => e switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } h => (PipelineFailure.BadApiKey, ProblemKind.BadApiKey, (int?)h.StatusCode),
+        HttpRequestException { StatusCode: null } => (PipelineFailure.NoConnection, ProblemKind.NoConnection, null),
+        HttpRequestException h => (PipelineFailure.ServiceError, ProblemKind.ServiceError, (int?)h.StatusCode),
+        OperationCanceledException => (PipelineFailure.NoConnection, ProblemKind.Timeout, null),
+        JsonException or KeyNotFoundException or InvalidOperationException => (PipelineFailure.ServiceError, ProblemKind.InvalidResponse, null),
+        _ => (PipelineFailure.ServiceError, ProblemKind.ServiceError, null),
+    };
 
     private async Task<string> TranscribeAsync(byte[] wav, CancellationToken ct)
     {

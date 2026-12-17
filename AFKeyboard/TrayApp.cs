@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms.Integration;
 using AFKeyboard.Audio;
+using AFKeyboard.Diagnostics;
 using AFKeyboard.Feedback;
 using AFKeyboard.Insertion;
 using AFKeyboard.Pipeline;
@@ -14,8 +15,6 @@ namespace AFKeyboard;
 /// <summary>Runs the app in the tray alongside the branded WPF main window.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
-    private static readonly Color Red = Color.FromArgb(190, 40, 40), Amber = Color.FromArgb(160, 95, 0);
-
     private readonly SynchronizationContext _ui;
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
     private readonly VocabularyStore _vocabulary = new(KeyStore.DefaultDirectory);
@@ -27,6 +26,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly Recorder _recorder = new();
     private readonly TriggerMachine _trigger = new();
     private readonly Pill _pill = new();
+    private readonly ProblemLog _problems = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 50 }; // runs while a Dictation is active, so Trigger timeouts fire
     private AppSettings _settings;
     private ApiKeys? _keys; // loaded when a Dictation starts
@@ -81,8 +81,8 @@ internal sealed class TrayApp : ApplicationContext
         _hasKeys = _store.Load() is not null;
         if (_window is null)
         {
-            var keySettings = new ApiKeySettings(_store, new ApiKeyChecker(_http).CheckAsync);
-            _window = new MainWindow(keySettings, _vocabulary, () => _settings, OnKeysSaved, OnSettingsChanged);
+            var keySettings = new ApiKeySettings(_store, new ApiKeyChecker(_http, problems: _problems).CheckAsync);
+            _window = new MainWindow(keySettings, _vocabulary, () => _settings, OnKeysSaved, OnSettingsChanged, _problems.FormatReport);
             ElementHost.EnableModelessKeyboardInterop(_window);
         }
         UpdateHome();
@@ -112,6 +112,7 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Trace.WriteLine($"AFKeyboard: failed to save settings: {e.Message}");
+            _problems.Record(ProblemStep.SettingsSave, ProblemKind.StorageError);
             saveError = $"Applied for now, but couldn't save settings: {e.Message}";
         }
 
@@ -220,10 +221,11 @@ internal sealed class TrayApp : ApplicationContext
             processing.Token.ThrowIfCancellationRequested();
             if (wav is null || !SilenceCheck.HasSound(wav)) // no API call, so silence can't become invented text
             {
+                if (wav is not null) _problems.Record(ProblemStep.Microphone, ProblemKind.NoSound);
                 ShowError("No sound, check mic");
                 return;
             }
-            var result = await new DictationPipeline(_http, keys, _vocabulary.Load()).RunAsync(wav, processing.Token);
+            var result = await new DictationPipeline(_http, keys, _vocabulary.Load(), _problems).RunAsync(wav, processing.Token);
             processing.Token.ThrowIfCancellationRequested();
             _failed = result.Failure is null ? null : (wav, target);
             if (result.Failure is { } failure)
@@ -240,16 +242,23 @@ internal sealed class TrayApp : ApplicationContext
                 _ => result.CleanedText is null ? "Not cleaned" : null,
             };
             // After the paste, or the next tick's thinking state would replace it; not over a new Dictation started after an Esc meanwhile.
-            if (note is not null && (_processing == processing || !_trigger.IsActive)) _pill.Message(note, Amber);
+            if (note is not null && (_processing == processing || !_trigger.IsActive)) _pill.ShowNote(note);
             _window?.ReportDictation(note);
         }
         catch (Exception e) when (processing.IsCancellationRequested)
         {
             Trace.WriteLine($"AFKeyboard: Dictation cancelled: {e.Message}");
         }
+        catch (ExternalException e)
+        {
+            Trace.WriteLine($"AFKeyboard: Insertion failed: {e}"); // another app holds the clipboard
+            _problems.Record(ProblemStep.Insertion, ProblemKind.ClipboardBlocked);
+            ShowError("Couldn't insert");
+        }
         catch (Exception e)
         {
-            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}"); // the Insertion, e.g. another app holds the clipboard
+            Trace.WriteLine($"AFKeyboard: Dictation failed: {e}");
+            _problems.Record(ProblemStep.Insertion, ProblemKind.UnexpectedError);
             ShowError("Couldn't insert");
         }
         finally
@@ -270,6 +279,7 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception e)
         {
             Trace.WriteLine($"AFKeyboard: recording failed: {e}");
+            _problems.Record(ProblemStep.Microphone, ProblemKind.MicFailed);
             return null;
         }
     }
@@ -277,7 +287,7 @@ internal sealed class TrayApp : ApplicationContext
     private void ShowError(string text)
     {
         if (_settings.SoundsEnabled) Sounds.PlayError();
-        _pill.Message(text, Red);
+        _pill.ShowError(text);
         _window?.ReportDictation(text);
     }
 
@@ -287,6 +297,7 @@ internal sealed class TrayApp : ApplicationContext
         catch (ExternalException e) // another app holds the clipboard
         {
             Trace.WriteLine($"AFKeyboard: copy failed: {e}");
+            _problems.Record(ProblemStep.Copy, ProblemKind.ClipboardBlocked);
             ShowError("Couldn't copy");
         }
     }

@@ -2,36 +2,83 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using AFKeyboard.Pipeline;
+using AFKeyboard.Settings;
 using Microsoft.Win32;
 
 namespace AFKeyboard.UI;
 
+public enum MainPage { Home, Vocabulary, Settings }
+
 /// <summary>
-/// Branded WPF main window with Home. Closing it hides it to the tray;
-/// Dictation updates never call Show() or Activate() so it never steals focus.
+/// Branded WPF main window hosting Home and Settings (and Vocabulary).
+/// Closing it hides it to the tray; Dictation updates never call Show() or Activate() so it never steals focus.
 /// </summary>
 public partial class MainWindow : Window
 {
     private const int WM_SETTINGCHANGE = 0x001A;
     private const double KeyDepressOffset = 4.0;
 
-    private readonly Action _openSettings;
-    private readonly Action _openVocabulary;
+    private enum BannerKind { Success, Error, Note }
+
+    private sealed record KeyFieldControls(
+        Border Badge,
+        TextBlock BadgeText,
+        Border InputBorder,
+        TextBlock SavedText,
+        System.Windows.Controls.Button RetryButton);
+
+    private readonly ApiKeySettings _apiKeySettings;
+    private readonly VocabularyStore _vocabulary;
+    private readonly Action _onKeysSaved;
+    private readonly KeyFieldControls _deepgramControls;
+    private readonly KeyFieldControls _groqControls;
     private HwndSource? _hwndSource;
     private HomeState? _lastState;
+    private CancellationTokenSource? _keyCheckCts;
+    private bool _loadingKeys;
+    private bool _loadingVocabulary;
+    private bool _vocabularyUnreadable;
+    private bool _vocabularyFileOverLimit;
     private bool _isDark;
     private bool _allowClose;
 
-    public MainWindow(Action openSettings, Action openVocabulary)
+    public MainWindow(ApiKeySettings apiKeySettings, VocabularyStore vocabulary, Action onKeysSaved)
     {
-        _openSettings = openSettings;
-        _openVocabulary = openVocabulary;
+        _apiKeySettings = apiKeySettings;
+        _vocabulary = vocabulary;
+        _onKeysSaved = onKeysSaved;
         InitializeComponent();
+        _deepgramControls = new(DeepgramStatusBadge, DeepgramStatusText, DeepgramInputBorder, DeepgramSavedText, DeepgramRetryButton);
+        _groqControls = new(GroqStatusBadge, GroqStatusText, GroqInputBorder, GroqSavedText, GroqRetryButton);
         ApplyTheme();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+    }
+
+    public void ShowPage(MainPage page)
+    {
+        HomeNavButton.Tag = page == MainPage.Home ? "Active" : null;
+        VocabularyNavButton.Tag = page == MainPage.Vocabulary ? "Active" : null;
+        SettingsNavButton.Tag = page == MainPage.Settings ? "Active" : null;
+
+        HomeView.Visibility = page == MainPage.Home ? Visibility.Visible : Visibility.Collapsed;
+        VocabularyView.Visibility = page == MainPage.Vocabulary ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = page == MainPage.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+        if (page != MainPage.Settings)
+        {
+            CancelPendingKeyCheck();
+            SetKeyCheckingState(checking: false);
+        }
+
+        if (page == MainPage.Vocabulary)
+            LoadVocabulary();
+        else if (page == MainPage.Settings)
+            LoadKeysIntoSettings();
     }
 
     public void UpdateState(HomeState state)
@@ -118,9 +165,260 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        CancelPendingKeyCheck();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _hwndSource?.RemoveHook(WndProc);
         base.OnClosed(e);
+    }
+
+    private void LoadVocabulary()
+    {
+        var saved = _vocabulary.Read();
+        _vocabularyUnreadable = saved is null;
+        _vocabularyFileOverLimit = saved is not null && Keyterms.TokensOverLimit(saved) > 0;
+
+        _loadingVocabulary = true;
+        try
+        {
+            VocabularyTextBox.Text = saved is null ? "" : string.Join(Environment.NewLine, saved);
+            VocabularyTextBox.CaretIndex = VocabularyTextBox.Text.Length;
+        }
+        finally
+        {
+            _loadingVocabulary = false;
+        }
+
+        UpdateVocabularyState(showSavedConfirmation: false);
+    }
+
+    private void OnVocabularyTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingVocabulary)
+            return;
+
+        UpdateVocabularyState(showSavedConfirmation: false);
+    }
+
+    private void OnVocabularySaveClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var over = _vocabulary.Save(VocabularyTextBox.Text);
+            if (over > 0)
+            {
+                ShowBanner(VocabularyBanner, VocabularyBannerText, OverLimitMessage(over), BannerKind.Error);
+                return;
+            }
+
+            _vocabularyUnreadable = false;
+            _vocabularyFileOverLimit = false;
+            UpdateVocabularyState(showSavedConfirmation: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowBanner(VocabularyBanner, VocabularyBannerText, $"Not saved: {ex.Message}", BannerKind.Error);
+        }
+    }
+
+    private void UpdateVocabularyState(bool showSavedConfirmation)
+    {
+        VocabularyEmptyOverlay.Visibility = string.IsNullOrEmpty(VocabularyTextBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var terms = Keyterms.Parse(VocabularyTextBox.Text);
+        var used = Keyterms.TokenCount(terms);
+        var over = Keyterms.TokensOverLimit(terms);
+
+        VocabularyCountText.Text = $"{used} / {Keyterms.MaxTokens}";
+        VocabularyCountText.SetResourceReference(TextBlock.ForegroundProperty,
+            over > 0 ? "ErrorBannerForegroundBrush" : "MutedTextBrush");
+        VocabularyEditorBorder.SetResourceReference(Border.BorderBrushProperty,
+            over > 0 ? "ErrorBorderBrush" : "InputBorderBrush");
+        VocabularySaveButton.IsEnabled = over == 0;
+
+        if (over > 0)
+        {
+            ShowBanner(VocabularyBanner, VocabularyBannerText, OverLimitMessage(over), BannerKind.Error);
+        }
+        else if (_vocabularyUnreadable)
+        {
+            ShowBanner(
+                VocabularyBanner,
+                VocabularyBannerText,
+                $"Your saved Vocabulary file couldn't be read, so Dictation is using an empty list. Saving replaces the file: {_vocabulary.FilePath}",
+                BannerKind.Error);
+        }
+        else if (_vocabularyFileOverLimit)
+        {
+            ShowBanner(
+                VocabularyBanner,
+                VocabularyBannerText,
+                "Your saved Vocabulary file is too long, so Dictation is using an empty list until you save this trimmed list.",
+                BannerKind.Note);
+        }
+        else if (showSavedConfirmation)
+        {
+            ShowBanner(VocabularyBanner, VocabularyBannerText, "Saved — applies on your next Dictation.", BannerKind.Success);
+        }
+        else
+        {
+            VocabularyBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private string OverLimitMessage(int over) => _vocabularyFileOverLimit
+        ? $"Your saved Vocabulary file is too long, so Dictation is using an empty list. Remove about {over} characters and save."
+        : $"List is too long to save. Remove about {over} characters so speech recognition stays reliable.";
+
+    private void LoadKeysIntoSettings()
+    {
+        CancelPendingKeyCheck();
+        var saved = _apiKeySettings.Load();
+        _loadingKeys = true;
+        try
+        {
+            DeepgramKeyBox.Password = saved?.Deepgram ?? "";
+            GroqKeyBox.Password = saved?.Groq ?? "";
+        }
+        finally
+        {
+            _loadingKeys = false;
+        }
+
+        ClearKeyStatus(_deepgramControls, showSaved: saved is not null);
+        ClearKeyStatus(_groqControls, showSaved: saved is not null);
+        SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnCheckAndSaveKeysClick(object sender, RoutedEventArgs e)
+    {
+        CancelPendingKeyCheck();
+        var cts = _keyCheckCts = new CancellationTokenSource();
+
+        SetKeyCheckingState(checking: true);
+        SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            var hadPreviousKeys = _apiKeySettings.Load() is not null;
+            var result = await _apiKeySettings.CheckAndSaveAsync(DeepgramKeyBox.Password, GroqKeyBox.Password, cts.Token);
+            if (cts.IsCancellationRequested)
+                return;
+
+            ApplyKeyDisplay(result.Deepgram, result.Saved, _deepgramControls);
+            ApplyKeyDisplay(result.Groq, result.Saved, _groqControls);
+
+            if (result.Saved)
+            {
+                _onKeysSaved();
+                ShowBanner(SettingsNoticeBanner, SettingsNoticeText, "Both API keys were accepted and saved.", BannerKind.Success);
+            }
+            else
+            {
+                var kept = hadPreviousKeys ? " Your previous keys are still saved." : "";
+                var unreachable = result.Deepgram.Status == KeyCheckStatus.Unreachable || result.Groq.Status == KeyCheckStatus.Unreachable;
+                var message = unreachable
+                    ? $"Couldn't check one or more keys — check your connection and try again.{kept}"
+                    : $"Not saved — fix the rejected key and try again.{kept}";
+                ShowBanner(SettingsNoticeBanner, SettingsNoticeText, message, unreachable ? BannerKind.Note : BannerKind.Error);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closed, navigated away, or user edited a key mid-check.
+        }
+        finally
+        {
+            if (_keyCheckCts == cts)
+                SetKeyCheckingState(checking: false);
+        }
+    }
+
+    private void OnApiKeyPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingKeys)
+            return;
+
+        CancelPendingKeyCheck();
+        SetKeyCheckingState(checking: false);
+
+        if (ReferenceEquals(sender, DeepgramKeyBox))
+            ClearKeyStatus(_deepgramControls, showSaved: false);
+        else if (ReferenceEquals(sender, GroqKeyBox))
+            ClearKeyStatus(_groqControls, showSaved: false);
+
+        SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void CancelPendingKeyCheck()
+    {
+        _keyCheckCts?.Cancel();
+        _keyCheckCts?.Dispose();
+        _keyCheckCts = null;
+    }
+
+    private void SetKeyCheckingState(bool checking)
+    {
+        CheckAndSaveButton.IsEnabled = !checking;
+        CheckAndSaveButton.Content = checking ? "Checking..." : "Check & Save";
+        DeepgramRetryButton.IsEnabled = !checking;
+        GroqRetryButton.IsEnabled = !checking;
+    }
+
+    private void ApplyKeyDisplay(KeyCheckDisplay display, bool saved, KeyFieldControls controls)
+    {
+        controls.Badge.Visibility = Visibility.Visible;
+        switch (display.Status)
+        {
+            case KeyCheckStatus.Accepted:
+                controls.BadgeText.Text = $"\u2713 {display.Label}";
+                controls.Badge.SetResourceReference(Border.BackgroundProperty, "SuccessBadgeBackgroundBrush");
+                controls.BadgeText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBadgeForegroundBrush");
+                controls.InputBorder.SetResourceReference(Border.BorderBrushProperty, "InputBorderBrush");
+                break;
+            case KeyCheckStatus.Rejected:
+                controls.BadgeText.Text = $"\u2715 {display.Label}";
+                controls.Badge.SetResourceReference(Border.BackgroundProperty, "ErrorBannerBackgroundBrush");
+                controls.BadgeText.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBannerForegroundBrush");
+                controls.InputBorder.SetResourceReference(Border.BorderBrushProperty, "ErrorBorderBrush");
+                break;
+            case KeyCheckStatus.Unreachable:
+                controls.BadgeText.Text = display.Label;
+                controls.Badge.SetResourceReference(Border.BackgroundProperty, "NoteBadgeBackgroundBrush");
+                controls.BadgeText.SetResourceReference(TextBlock.ForegroundProperty, "NoteBadgeForegroundBrush");
+                controls.InputBorder.SetResourceReference(Border.BorderBrushProperty, "NoteBadgeForegroundBrush");
+                break;
+        }
+
+        controls.SavedText.Visibility = saved && display.Status == KeyCheckStatus.Accepted ? Visibility.Visible : Visibility.Collapsed;
+        controls.RetryButton.Visibility = display.CanRetry ? Visibility.Visible : Visibility.Collapsed;
+        RaiseLiveRegionChanged(controls.BadgeText);
+    }
+
+    private static void ClearKeyStatus(KeyFieldControls controls, bool showSaved)
+    {
+        controls.Badge.Visibility = Visibility.Collapsed;
+        controls.InputBorder.SetResourceReference(Border.BorderBrushProperty, "InputBorderBrush");
+        controls.SavedText.Visibility = showSaved ? Visibility.Visible : Visibility.Collapsed;
+        controls.RetryButton.Visibility = Visibility.Collapsed;
+    }
+
+    private static void ShowBanner(Border banner, TextBlock textBlock, string message, BannerKind kind)
+    {
+        textBlock.Text = message;
+        banner.Visibility = Visibility.Visible;
+        var (bg, fg) = kind switch
+        {
+            BannerKind.Success => ("SuccessBadgeBackgroundBrush", "SuccessBadgeForegroundBrush"),
+            BannerKind.Error => ("ErrorBannerBackgroundBrush", "ErrorBannerForegroundBrush"),
+            BannerKind.Note => ("NoteBadgeBackgroundBrush", "NoteBadgeForegroundBrush"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+        banner.SetResourceReference(Border.BackgroundProperty, bg);
+        banner.SetResourceReference(Border.BorderBrushProperty, fg);
+        textBlock.SetResourceReference(TextBlock.ForegroundProperty, fg);
+        RaiseLiveRegionChanged(textBlock);
     }
 
     private void UpdateKeyDepression(bool pressed)
@@ -175,11 +473,11 @@ public partial class MainWindow : Window
             peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private void OnHomeClick(object sender, RoutedEventArgs e) => HomeNavButton.Focus();
+    private void OnHomeClick(object sender, RoutedEventArgs e) => ShowPage(MainPage.Home);
 
-    private void OnVocabularyClick(object sender, RoutedEventArgs e) => _openVocabulary();
+    private void OnVocabularyClick(object sender, RoutedEventArgs e) => ShowPage(MainPage.Vocabulary);
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e) => _openSettings();
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => ShowPage(MainPage.Settings);
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

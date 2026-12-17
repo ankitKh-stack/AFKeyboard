@@ -33,8 +33,6 @@ internal sealed class TrayApp : ApplicationContext
     private bool _isKeyPressed;
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
     private MainWindow? _window;
-    private SettingsForm? _settings;
-    private VocabularyForm? _vocabularyForm;
 
     // What the tray can recover: in memory only, until the next Dictation is processed or the app exits (spec §8).
     private (byte[] Wav, nint Target)? _failed;
@@ -75,16 +73,24 @@ internal sealed class TrayApp : ApplicationContext
     /// <summary>Thread-safe entry point used by <see cref="SingleInstance"/> when a second copy launches.</summary>
     public void RequestShowMainWindow() => _ui.Post(_ => ShowMainWindow(), null);
 
-    private void ShowMainWindow()
+    private void ShowMainWindow(MainPage page = MainPage.Home)
     {
         _hasKeys = _store.Load() is not null;
         if (_window is null)
         {
-            _window = new MainWindow(ShowSettings, ShowVocabulary);
+            var keySettings = new ApiKeySettings(_store, new ApiKeyChecker(_http).CheckAsync);
+            _window = new MainWindow(keySettings, _vocabulary, OnKeysSaved);
             ElementHost.EnableModelessKeyboardInterop(_window);
         }
         UpdateHome();
+        _window.ShowPage(page);
         _window.BringToFront();
+    }
+
+    private void OnKeysSaved()
+    {
+        _hasKeys = _store.Load() is not null;
+        UpdateHome();
     }
 
     private void OnTrigger(TriggerEvent e)
@@ -257,30 +263,9 @@ internal sealed class TrayApp : ApplicationContext
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
     };
 
-    private void ShowVocabulary() => ShowForm(ref _vocabularyForm, () => new VocabularyForm(_vocabulary));
+    private void ShowVocabulary() => ShowMainWindow(MainPage.Vocabulary);
 
-    private void ShowSettings() => ShowForm(ref _settings, () =>
-    {
-        var form = new SettingsForm(_store);
-        form.FormClosed += (_, _) =>
-        {
-            _hasKeys = _store.Load() is not null;
-            UpdateHome();
-        };
-        return form;
-    });
-
-    /// <summary>Opens the window, or brings it to the front if it's already open.</summary>
-    private static void ShowForm<T>(ref T? form, Func<T> create) where T : Form
-    {
-        if (form is { IsDisposed: false })
-        {
-            form.Activate();
-            return;
-        }
-        form = create();
-        form.Show();
-    }
+    private void ShowSettings() => ShowMainWindow(MainPage.Settings);
 
     protected override void ExitThreadCore()
     {
@@ -290,8 +275,6 @@ internal sealed class TrayApp : ApplicationContext
         _icon.Visible = false;
         _icon.Dispose();
         _window?.CloseForExit();
-        _settings?.Close();
-        _vocabularyForm?.Close();
         System.Windows.Application.Current?.Shutdown();
         base.ExitThreadCore();
     }

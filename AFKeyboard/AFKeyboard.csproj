@@ -24,7 +24,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Pipeline\cleanup-prompt.txt" LogicalName="AFKeyboard.Pipeline.cleanup-prompt.txt" />
-    <EmbeddedResource Include="Pipeline\keyterms.txt" LogicalName="AFKeyboard.Pipeline.keyterms.txt" />
     <Resource Include="Fonts\*.ttf" />
     <EmbeddedResource Include="Fonts\OFL.txt" LogicalName="AFKeyboard.Fonts.OFL.txt" />
   </ItemGroup>

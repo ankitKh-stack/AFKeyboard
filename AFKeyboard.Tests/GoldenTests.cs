@@ -34,6 +34,15 @@ public sealed class GoldenTests(ITestOutputHelper output)
     private static TextCase Case(int number, string raw, string[] mustContain, string[] mustNotContain) =>
         new(number, raw, new(raw.Length, mustContain, mustNotContain));
 
+    // Golden set's own copy of the developer terms that used to ship built-in (#18).
+    private static readonly string[] GoldenVocabulary =
+    [
+        "AFKeyboard", "Deepgram", "Groq", "Claude", "GitHub",
+        "NAudio", "WinForms", "WASAPI", "P/Invoke", "SendInput",
+        "HttpClient", "xUnit", "DPAPI", "JSON", "API",
+        "VS Code", "Notepad", "Discord", "Chrome", "Windows",
+    ];
+
     // Recordings in testdata/voice/<name>.wav. This repo is public: list only words you don't mind publishing.
     private static readonly Dictionary<string, ExpectedNote> VoiceNotes = new()
     {
@@ -72,7 +81,7 @@ public sealed class GoldenTests(ITestOutputHelper output)
         Assert.True(keys is not null, "No API keys stored: run AFKeyboard once and paste them in Settings.");
 
         var providers = new Providers(transcript);
-        var pipeline = new DictationPipeline(new HttpClient(providers), keys, Keyterms.BuiltIn);
+        var pipeline = new DictationPipeline(new HttpClient(providers), keys, GoldenVocabulary);
         var result = await pipeline.RunAsync(wav, default);
         for (var tries = 1; providers.RateLimitedFor is { TotalMinutes: <= 1 } wait && tries < 4; tries++) // a per-minute limit is worth waiting out, a daily one isn't
         {

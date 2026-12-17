@@ -21,6 +21,9 @@ internal static class AppTheme
         MediaColor WindowBackground,
         MediaColor WindowBorder,
         MediaColor Surface,
+        MediaColor CardBackground,
+        MediaColor InputBackground,
+        MediaColor InputBorder,
         MediaColor KeyBase,
         MediaColor KeyEdge,
         MediaColor PrimaryInk,
@@ -33,12 +36,24 @@ internal static class AppTheme
         MediaColor PrimaryButtonBackground,
         MediaColor PrimaryButtonForeground,
         MediaColor PrimaryButtonHover,
-        MediaColor NavHover);
+        MediaColor SecondaryButtonBackground,
+        MediaColor SecondaryButtonHover,
+        MediaColor NavHover,
+        MediaColor SuccessBadgeBackground,
+        MediaColor SuccessBadgeForeground,
+        MediaColor ErrorBannerBackground,
+        MediaColor ErrorBannerForeground,
+        MediaColor ErrorBorder,
+        MediaColor NoteBadgeBackground,
+        MediaColor NoteBadgeForeground);
 
     private static readonly Palette Light = new(
         WindowBackground: Rgb(0xE4, 0xE7, 0xEA),
         WindowBorder: Rgb(0xC2, 0xC8, 0xCF),
         Surface: Rgb(0xF6, 0xF7, 0xF8),
+        CardBackground: Rgb(0xF6, 0xF7, 0xF8),
+        InputBackground: Rgb(0xFF, 0xFF, 0xFF),
+        InputBorder: Rgb(0xCD, 0xD2, 0xD7),
         KeyBase: Rgb(0xCD, 0xD2, 0xD7),
         KeyEdge: Rgb(0xB3, 0xBA, 0xC1),
         PrimaryInk: Rgb(0x23, 0x28, 0x2D),
@@ -51,12 +66,24 @@ internal static class AppTheme
         PrimaryButtonBackground: Rgb(0x1F, 0x24, 0x28),
         PrimaryButtonForeground: Rgb(0xF6, 0xF7, 0xF8),
         PrimaryButtonHover: Rgb(0x34, 0x3A, 0x3F),
-        NavHover: Rgb(0xD6, 0xDB, 0xE0));
+        SecondaryButtonBackground: Rgb(0xE4, 0xE7, 0xEA),
+        SecondaryButtonHover: Rgb(0xD6, 0xDB, 0xE0),
+        NavHover: Rgb(0xD6, 0xDB, 0xE0),
+        SuccessBadgeBackground: Rgb(0xE3, 0xF3, 0xE8),
+        SuccessBadgeForeground: Rgb(0x16, 0x65, 0x34),
+        ErrorBannerBackground: Rgb(0xFD, 0xEC, 0xEC),
+        ErrorBannerForeground: Rgb(0xB4, 0x23, 0x18),
+        ErrorBorder: Rgb(0xB4, 0x23, 0x18),
+        NoteBadgeBackground: Rgb(0xDD, 0xE7, 0xF2),
+        NoteBadgeForeground: Rgb(0x1E, 0x3A, 0x5F));
 
     private static readonly Palette Dark = new(
         WindowBackground: Rgb(0x20, 0x24, 0x27),
         WindowBorder: Rgb(0x34, 0x3A, 0x3F),
         Surface: Rgb(0x34, 0x3A, 0x3F),
+        CardBackground: Rgb(0x2B, 0x30, 0x35),
+        InputBackground: Rgb(0x20, 0x24, 0x27),
+        InputBorder: Rgb(0x3D, 0x44, 0x4B),
         KeyBase: Rgb(0x11, 0x14, 0x16),
         KeyEdge: Rgb(0x00, 0x00, 0x00),
         PrimaryInk: Rgb(0xF0, 0xF2, 0xF3),
@@ -69,7 +96,16 @@ internal static class AppTheme
         PrimaryButtonBackground: Rgb(0xF0, 0xF2, 0xF3),
         PrimaryButtonForeground: Rgb(0x20, 0x24, 0x27),
         PrimaryButtonHover: Rgb(0xDD, 0xE1, 0xE4),
-        NavHover: Rgb(0x2B, 0x30, 0x35));
+        SecondaryButtonBackground: Rgb(0x34, 0x3A, 0x3F),
+        SecondaryButtonHover: Rgb(0x41, 0x48, 0x4F),
+        NavHover: Rgb(0x2B, 0x30, 0x35),
+        SuccessBadgeBackground: Rgb(0x17, 0x35, 0x24),
+        SuccessBadgeForeground: Rgb(0x6E, 0xE7, 0xA0),
+        ErrorBannerBackground: Rgb(0x3B, 0x1B, 0x1D),
+        ErrorBannerForeground: Rgb(0xFF, 0x94, 0x94),
+        ErrorBorder: Rgb(0xC4, 0x2B, 0x2B),
+        NoteBadgeBackground: Rgb(0x24, 0x34, 0x47),
+        NoteBadgeForeground: Rgb(0xD6, 0xE6, 0xF7));
 
     public static bool IsWindowsDarkMode()
     {
@@ -90,6 +126,9 @@ internal static class AppTheme
         SetBrush(resources, "WindowBackgroundBrush", p.WindowBackground);
         SetBrush(resources, "WindowBorderBrush", p.WindowBorder);
         SetBrush(resources, "SurfaceBrush", p.Surface);
+        SetBrush(resources, "CardBackgroundBrush", p.CardBackground);
+        SetBrush(resources, "InputBackgroundBrush", p.InputBackground);
+        SetBrush(resources, "InputBorderBrush", p.InputBorder);
         SetBrush(resources, "KeyBaseBrush", p.KeyBase);
         SetBrush(resources, "KeyEdgeBrush", p.KeyEdge);
         SetBrush(resources, "PrimaryInkBrush", p.PrimaryInk);
@@ -103,7 +142,16 @@ internal static class AppTheme
         SetBrush(resources, "PrimaryButtonBackgroundBrush", p.PrimaryButtonBackground);
         SetBrush(resources, "PrimaryButtonForegroundBrush", p.PrimaryButtonForeground);
         SetBrush(resources, "PrimaryButtonHoverBrush", p.PrimaryButtonHover);
+        SetBrush(resources, "SecondaryButtonBackgroundBrush", p.SecondaryButtonBackground);
+        SetBrush(resources, "SecondaryButtonHoverBrush", p.SecondaryButtonHover);
         SetBrush(resources, "NavHoverBrush", p.NavHover);
+        SetBrush(resources, "SuccessBadgeBackgroundBrush", p.SuccessBadgeBackground);
+        SetBrush(resources, "SuccessBadgeForegroundBrush", p.SuccessBadgeForeground);
+        SetBrush(resources, "ErrorBannerBackgroundBrush", p.ErrorBannerBackground);
+        SetBrush(resources, "ErrorBannerForegroundBrush", p.ErrorBannerForeground);
+        SetBrush(resources, "ErrorBorderBrush", p.ErrorBorder);
+        SetBrush(resources, "NoteBadgeBackgroundBrush", p.NoteBadgeBackground);
+        SetBrush(resources, "NoteBadgeForegroundBrush", p.NoteBadgeForeground);
     }
 
     public static void ApplyWindowFrame(nint hwnd, bool dark)

@@ -11,14 +11,14 @@ public sealed class VocabularyStore(string directory)
 
     public string FilePath => Path.Combine(directory, "vocabulary.txt");
 
-    /// <summary>The terms to send: the saved ones, or the built-in ones if those can't be read or Deepgram would reject them.</summary>
+    /// <summary>The terms to send: the saved ones, or an empty list if none are saved, the file can't be read, or Deepgram would reject them.</summary>
     public IReadOnlyList<string> Load() =>
-        Read() is { } terms && Keyterms.TokensOverLimit(terms) == 0 ? terms : Keyterms.BuiltIn;
+        Read() is { } terms && Keyterms.TokensOverLimit(terms) == 0 ? terms : [];
 
-    /// <summary>The terms to edit: the saved ones, the built-in ones if none were saved, or null if the file can't be read.</summary>
+    /// <summary>The terms to edit: the saved ones, an empty list if none were saved, or null if the file can't be read.</summary>
     public IReadOnlyList<string>? Read()
     {
-        if (!File.Exists(FilePath)) return Keyterms.BuiltIn;
+        if (!File.Exists(FilePath)) return [];
         try { return Keyterms.Parse(File.ReadAllText(FilePath, StrictUtf8)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {

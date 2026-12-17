@@ -139,10 +139,56 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource PrimaryButtonHoverBrush}" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.45" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BrandFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource SecondaryButtonHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BrandPasswordBoxStyle" TargetType="PasswordBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryInkBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BrandFocusVisual}" />
         </Style>
     </Window.Resources>
 
@@ -190,7 +236,8 @@
             </Grid>
 
             <!-- Scrollable Home content (scales cleanly up to 200% DPI) -->
-            <ScrollViewer Grid.Row="1"
+            <ScrollViewer x:Name="HomeView"
+                          Grid.Row="1"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           FocusVisualStyle="{StaticResource BrandFocusVisual}"
@@ -307,6 +354,281 @@
                                 AutomationProperties.Name="Open Settings"
                                 Click="OnSettingsClick" />
                     </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Vocabulary page -->
+            <Grid x:Name="VocabularyView"
+                  Grid.Row="1"
+                  Visibility="Collapsed"
+                  Margin="24,10,24,20"
+                  AutomationProperties.Name="Vocabulary content">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                    <TextBlock Text="Vocabulary"
+                               FontSize="18"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource PrimaryInkBrush}" />
+                    <TextBlock Text="Names and words you use often, one per line. Sent to Deepgram to improve hearing."
+                               FontSize="12.5"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+
+                <Border x:Name="VocabularyEditorBorder"
+                        Grid.Row="1"
+                        Background="{DynamicResource InputBackgroundBrush}"
+                        BorderBrush="{DynamicResource InputBorderBrush}"
+                        BorderThickness="1.25"
+                        CornerRadius="10">
+                    <Grid>
+                        <TextBox x:Name="VocabularyTextBox"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 Background="Transparent"
+                                 Foreground="{DynamicResource PrimaryInkBrush}"
+                                 CaretBrush="{DynamicResource PrimaryInkBrush}"
+                                 BorderThickness="0"
+                                 FontSize="13.5"
+                                 Padding="12,10"
+                                 FocusVisualStyle="{StaticResource BrandFocusVisual}"
+                                 AutomationProperties.Name="Vocabulary terms, one per line"
+                                 TextChanged="OnVocabularyTextChanged" />
+
+                        <StackPanel x:Name="VocabularyEmptyOverlay"
+                                    IsHitTestVisible="False"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center"
+                                    Margin="20">
+                            <TextBlock Text="No words yet"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource PrimaryInkBrush}"
+                                       TextAlignment="Center" />
+                            <TextBlock Text="Start typing names, acronyms, or project words — one per line."
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="Changes apply on your next Dictation."
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       TextAlignment="Center"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="VocabularyBanner"
+                        Grid.Row="2"
+                        Margin="0,10,0,0"
+                        Padding="12,8"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="VocabularyBannerText"
+                               FontSize="12.5"
+                               TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Border>
+
+                <Grid Grid.Row="3" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="VocabularyCountText"
+                               Grid.Column="0"
+                               FontSize="12"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               VerticalAlignment="Center" />
+                    <Button x:Name="VocabularySaveButton"
+                            Grid.Column="1"
+                            Content="Save"
+                            Style="{StaticResource PrimaryActionButtonStyle}"
+                            Padding="18,8"
+                            AutomationProperties.Name="Save Vocabulary"
+                            Click="OnVocabularySaveClick" />
+                </Grid>
+            </Grid>
+
+            <!-- Scrollable Settings content -->
+            <ScrollViewer x:Name="SettingsView"
+                          Grid.Row="1"
+                          Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          FocusVisualStyle="{StaticResource BrandFocusVisual}"
+                          AutomationProperties.Name="Settings content">
+                <StackPanel Margin="24,14,24,24">
+                    <Border Background="{DynamicResource CardBackgroundBrush}"
+                            BorderBrush="{DynamicResource BadgeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="16">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Deepgram key -->
+                                <StackPanel Grid.Column="0">
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Border x:Name="DeepgramStatusBadge"
+                                                DockPanel.Dock="Right"
+                                                CornerRadius="6"
+                                                Padding="7,2"
+                                                Visibility="Collapsed">
+                                            <TextBlock x:Name="DeepgramStatusText"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                        </Border>
+                                        <TextBlock Text="Deepgram API key"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryInkBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <Border x:Name="DeepgramInputBorder"
+                                            Background="{DynamicResource InputBackgroundBrush}"
+                                            BorderBrush="{DynamicResource InputBorderBrush}"
+                                            BorderThickness="1.25"
+                                            CornerRadius="8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <PasswordBox x:Name="DeepgramKeyBox"
+                                                         Grid.Column="0"
+                                                         Style="{StaticResource BrandPasswordBoxStyle}"
+                                                         AutomationProperties.Name="Deepgram API key"
+                                                         PasswordChanged="OnApiKeyPasswordChanged" />
+                                            <TextBlock x:Name="DeepgramSavedText"
+                                                       Grid.Column="1"
+                                                       Text="Saved"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       Visibility="Collapsed" />
+                                            <Button x:Name="DeepgramRetryButton"
+                                                    Grid.Column="1"
+                                                    Content="Retry"
+                                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                                    Margin="0,4,5,4"
+                                                    Visibility="Collapsed"
+                                                    AutomationProperties.Name="Retry checking Deepgram API key"
+                                                    Click="OnCheckAndSaveKeysClick" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Groq key -->
+                                <StackPanel Grid.Column="2">
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Border x:Name="GroqStatusBadge"
+                                                DockPanel.Dock="Right"
+                                                CornerRadius="6"
+                                                Padding="7,2"
+                                                Visibility="Collapsed">
+                                            <TextBlock x:Name="GroqStatusText"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                        </Border>
+                                        <TextBlock Text="Groq API key"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryInkBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <Border x:Name="GroqInputBorder"
+                                            Background="{DynamicResource InputBackgroundBrush}"
+                                            BorderBrush="{DynamicResource InputBorderBrush}"
+                                            BorderThickness="1.25"
+                                            CornerRadius="8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <PasswordBox x:Name="GroqKeyBox"
+                                                         Grid.Column="0"
+                                                         Style="{StaticResource BrandPasswordBoxStyle}"
+                                                         AutomationProperties.Name="Groq API key"
+                                                         PasswordChanged="OnApiKeyPasswordChanged" />
+                                            <TextBlock x:Name="GroqSavedText"
+                                                       Grid.Column="1"
+                                                       Text="Saved"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       Visibility="Collapsed" />
+                                            <Button x:Name="GroqRetryButton"
+                                                    Grid.Column="1"
+                                                    Content="Retry"
+                                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                                    Margin="0,4,5,4"
+                                                    Visibility="Collapsed"
+                                                    AutomationProperties.Name="Retry checking Groq API key"
+                                                    Click="OnCheckAndSaveKeysClick" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Keys are checked without spending credit and encrypted for your Windows account."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                                <Button x:Name="CheckAndSaveButton"
+                                        Grid.Column="2"
+                                        Content="Check &amp; Save"
+                                        Style="{StaticResource PrimaryActionButtonStyle}"
+                                        Padding="16,8"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Check and save API keys"
+                                        Click="OnCheckAndSaveKeysClick" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="SettingsNoticeBanner"
+                            Margin="0,12,0,0"
+                            Padding="12,9"
+                            CornerRadius="8"
+                            BorderThickness="1"
+                            Visibility="Collapsed">
+                        <TextBlock x:Name="SettingsNoticeText"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

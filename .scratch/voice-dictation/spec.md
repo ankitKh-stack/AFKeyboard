@@ -8,7 +8,7 @@ A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text ap
 
 **Done means:** daily use in Notepad, Chrome, VS Code and Discord, within ~2 s, good enough to prefer speaking over typing a paragraph.
 
-**Not in v1:** Android/iOS, other languages, snippets, voice commands, history, per-app tones, accounts, billing, an installer package, a main window, auto-update, on-device models. **Never give this build to anyone else:** it holds API keys on the device. Sharing starts with a backend in a later map.
+**Not in v1:** Android/iOS, other languages, snippets, voice commands, history, per-app tones, accounts, billing, an installer package, a main window, auto-update, on-device models. ~~Never give this build to anyone else; sharing starts with a backend.~~ Superseded by [ADR 0001](../../docs/adr/0001-users-bring-their-own-keys.md).
 
 ## 2. Stack and layout
 

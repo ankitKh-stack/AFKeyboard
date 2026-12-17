@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
+using AFKeyboard.Trigger;
 using Microsoft.Win32;
 
 namespace AFKeyboard.UI;
@@ -34,24 +35,34 @@ public partial class MainWindow : Window
 
     private readonly ApiKeySettings _apiKeySettings;
     private readonly VocabularyStore _vocabulary;
+    private readonly Func<AppSettings> _getSettings;
     private readonly Action _onKeysSaved;
+    private readonly Func<AppSettings, string?> _onSettingsChanged;
     private readonly KeyFieldControls _deepgramControls;
     private readonly KeyFieldControls _groqControls;
     private HwndSource? _hwndSource;
     private HomeState? _lastState;
     private CancellationTokenSource? _keyCheckCts;
     private bool _loadingKeys;
+    private bool _loadingSettings;
     private bool _loadingVocabulary;
     private bool _vocabularyUnreadable;
     private bool _vocabularyFileOverLimit;
     private bool _isDark;
     private bool _allowClose;
 
-    public MainWindow(ApiKeySettings apiKeySettings, VocabularyStore vocabulary, Action onKeysSaved)
+    public MainWindow(
+        ApiKeySettings apiKeySettings,
+        VocabularyStore vocabulary,
+        Func<AppSettings> getSettings,
+        Action onKeysSaved,
+        Func<AppSettings, string?> onSettingsChanged)
     {
         _apiKeySettings = apiKeySettings;
         _vocabulary = vocabulary;
+        _getSettings = getSettings;
         _onKeysSaved = onKeysSaved;
+        _onSettingsChanged = onSettingsChanged;
         InitializeComponent();
         _deepgramControls = new(DeepgramStatusBadge, DeepgramStatusText, DeepgramInputBorder, DeepgramSavedText, DeepgramRetryButton);
         _groqControls = new(GroqStatusBadge, GroqStatusText, GroqInputBorder, GroqSavedText, GroqRetryButton);
@@ -78,7 +89,7 @@ public partial class MainWindow : Window
         if (page == MainPage.Vocabulary)
             LoadVocabulary();
         else if (page == MainPage.Settings)
-            LoadKeysIntoSettings();
+            LoadSettings();
     }
 
     public void UpdateState(HomeState state)
@@ -271,7 +282,7 @@ public partial class MainWindow : Window
         ? $"Your saved Vocabulary file is too long, so Dictation is using an empty list. Remove about {over} characters and save."
         : $"List is too long to save. Remove about {over} characters so speech recognition stays reliable.";
 
-    private void LoadKeysIntoSettings()
+    private void LoadSettings()
     {
         CancelPendingKeyCheck();
         var saved = _apiKeySettings.Load();
@@ -289,6 +300,45 @@ public partial class MainWindow : Window
         ClearKeyStatus(_deepgramControls, showSaved: saved is not null);
         ClearKeyStatus(_groqControls, showSaved: saved is not null);
         SettingsNoticeBanner.Visibility = Visibility.Collapsed;
+
+        var settings = _getSettings();
+        _loadingSettings = true;
+        try
+        {
+            RightAltRadio.IsChecked = settings.TriggerKey == TriggerKey.RightAlt;
+            RightCtrlRadio.IsChecked = settings.TriggerKey == TriggerKey.RightCtrl;
+            SoundsToggle.IsChecked = settings.SoundsEnabled;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    private void OnTriggerKeyChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings)
+            return;
+
+        var key = ReferenceEquals(sender, RightCtrlRadio) ? TriggerKey.RightCtrl : TriggerKey.RightAlt;
+        ApplySettingsChange(_getSettings() with { TriggerKey = key });
+    }
+
+    private void OnSoundsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings)
+            return;
+
+        ApplySettingsChange(_getSettings() with { SoundsEnabled = SoundsToggle.IsChecked == true });
+    }
+
+    private void ApplySettingsChange(AppSettings updated)
+    {
+        var error = _onSettingsChanged(updated);
+        if (error is not null)
+            ShowBanner(SettingsNoticeBanner, SettingsNoticeText, error, BannerKind.Error);
+        else
+            SettingsNoticeBanner.Visibility = Visibility.Collapsed;
     }
 
     private async void OnCheckAndSaveKeysClick(object sender, RoutedEventArgs e)

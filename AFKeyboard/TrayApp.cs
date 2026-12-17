@@ -14,12 +14,12 @@ namespace AFKeyboard;
 /// <summary>Runs the app in the tray alongside the branded WPF main window.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
-    private const string TriggerLabel = "Right Alt";
     private static readonly Color Red = Color.FromArgb(190, 40, 40), Amber = Color.FromArgb(160, 95, 0);
 
     private readonly SynchronizationContext _ui;
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
     private readonly VocabularyStore _vocabulary = new(KeyStore.DefaultDirectory);
+    private readonly SettingsStore _settingsStore = new(KeyStore.DefaultDirectory);
     private readonly NotifyIcon _icon;
     private readonly ToolStripItem _retryItem, _copyItem;
     private readonly KeyboardHook _hook;
@@ -28,6 +28,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly TriggerMachine _trigger = new();
     private readonly Pill _pill = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 50 }; // runs while a Dictation is active, so Trigger timeouts fire
+    private AppSettings _settings;
     private ApiKeys? _keys; // loaded when a Dictation starts
     private bool _hasKeys;
     private bool _isKeyPressed;
@@ -62,9 +63,10 @@ internal sealed class TrayApp : ApplicationContext
         };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMainWindow(); };
 
+        _settings = _settingsStore.Load();
         _hasKeys = _store.Load() is not null;
         _tick.Tick += (_, _) => OnTrigger(TriggerEvent.Tick);
-        _hook = new KeyboardHook(OnTrigger);
+        _hook = new KeyboardHook(OnTrigger, _settings.TriggerKey);
 
         if (!options.StartInTray)
             ShowMainWindow();
@@ -79,7 +81,7 @@ internal sealed class TrayApp : ApplicationContext
         if (_window is null)
         {
             var keySettings = new ApiKeySettings(_store, new ApiKeyChecker(_http).CheckAsync);
-            _window = new MainWindow(keySettings, _vocabulary, OnKeysSaved);
+            _window = new MainWindow(keySettings, _vocabulary, () => _settings, OnKeysSaved, OnSettingsChanged);
             ElementHost.EnableModelessKeyboardInterop(_window);
         }
         UpdateHome();
@@ -91,6 +93,35 @@ internal sealed class TrayApp : ApplicationContext
     {
         _hasKeys = _store.Load() is not null;
         UpdateHome();
+    }
+
+    private string? OnSettingsChanged(AppSettings updated)
+    {
+        var triggerChanged = updated.TriggerKey != _settings.TriggerKey;
+        _settings = updated;
+
+        string? saveError = null;
+        try
+        {
+            _settingsStore.Save(updated);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"AFKeyboard: failed to save settings: {e.Message}");
+            saveError = $"Applied for now, but couldn't save settings: {e.Message}";
+        }
+
+        if (triggerChanged)
+        {
+            _hook.SetTriggerKey(updated.TriggerKey);
+            _isKeyPressed = false;
+            if (_trigger.IsActive)
+                OnTrigger(TriggerEvent.Esc);
+            else
+                UpdateHome();
+        }
+
+        return saveError;
     }
 
     private void OnTrigger(TriggerEvent e)
@@ -116,7 +147,7 @@ internal sealed class TrayApp : ApplicationContext
             {
                 case TriggerAction.StartRecording:
                     _recorder.Start();
-                    Sounds.PlayStart();
+                    if (_settings.SoundsEnabled) Sounds.PlayStart();
                     break;
                 case TriggerAction.Discard:
                     _ = DiscardAsync();
@@ -150,7 +181,7 @@ internal sealed class TrayApp : ApplicationContext
     private void UpdateHome()
     {
         if (_window is null) return;
-        _window.UpdateState(HomeState.From(_hasKeys, _trigger.State, _isKeyPressed, TriggerLabel));
+        _window.UpdateState(HomeState.From(_hasKeys, _trigger.State, _isKeyPressed, _settings.TriggerKey.Label()));
     }
 
     private void UpdatePill()
@@ -240,7 +271,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private void ShowError(string text)
     {
-        Sounds.PlayError();
+        if (_settings.SoundsEnabled) Sounds.PlayError();
         _pill.Message(text, Red);
     }
 

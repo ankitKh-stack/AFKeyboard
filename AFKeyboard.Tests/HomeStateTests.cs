@@ -64,4 +64,12 @@ public sealed class HomeStateTests
         Assert.Equal("AFKeyboard needs your Deepgram and Groq keys before it can listen.", state.Subtitle);
         Assert.Null(state.StatusBadge);
     }
+
+    [Fact]
+    public void Key_label_reflects_the_chosen_Trigger_key()
+    {
+        var state = HomeState.From(hasKeys: true, TriggerState.Idle, isKeyPressed: false, TriggerKey.RightCtrl.Label());
+
+        Assert.Equal("Right Ctrl", state.KeyLabel);
+    }
 }

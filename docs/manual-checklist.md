@@ -30,7 +30,11 @@ Hold Right Alt, say the sentence, release. The text should appear once, at the c
 
 ## Trigger
 
-- [ ] Right Alt never opens a menu bar: try it in Notepad and VS Code, with a hold, a tap and a double-tap.
+- [ ] **Right Alt (default):** never opens a menu bar in Notepad or VS Code (hold, tap, double-tap); Right Ctrl still works normally in other apps (e.g. Right Ctrl+C copies).
+- [ ] **Right Ctrl:** in Settings, switch Trigger key to **Right Ctrl** — Home immediately names **Right Ctrl**, Right Ctrl starts and ends Dictation (hold and Hands-free) without triggering Ctrl shortcuts, and Right Alt works normally again in other apps.
+- [ ] **Switch mid-Dictation:** start a Hands-free Dictation, then switch the Trigger key in Settings — the active Dictation cancels cleanly (not stuck) and the new key works right away.
+- [ ] **Sounds off:** turn **Sounds** off in Settings — neither the start chime nor the error chime plays (test an error with mic muted).
+- [ ] **Survives restart:** exit AFKeyboard and reopen it — the chosen Trigger key and Sounds toggle stay as you left them.
 - [ ] A double-tap locks Hands-free (lock icon); a single tap ends it and inserts the text.
 - [ ] Esc while recording: the pill goes away and nothing is inserted.
 - [ ] Esc while processing (press it right after release): nothing is inserted.

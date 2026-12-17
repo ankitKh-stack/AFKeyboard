@@ -5,6 +5,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>AFKeyboard.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
@@ -13,12 +14,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Pipeline\cleanup-prompt.txt" LogicalName="AFKeyboard.Pipeline.cleanup-prompt.txt" />
     <EmbeddedResource Include="Pipeline\keyterms.txt" LogicalName="AFKeyboard.Pipeline.keyterms.txt" />
+    <Resource Include="Fonts\*.ttf" />
+    <EmbeddedResource Include="Fonts\OFL.txt" LogicalName="AFKeyboard.Fonts.OFL.txt" />
   </ItemGroup>
 
 </Project>

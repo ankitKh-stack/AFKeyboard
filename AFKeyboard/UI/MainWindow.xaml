@@ -1,0 +1,314 @@
+<Window x:Class="AFKeyboard.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="AFKeyboard"
+        Width="540"
+        Height="430"
+        MinWidth="360"
+        MinHeight="320"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="CanMinimize"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryInkBrush}"
+        FontFamily="pack://application:,,,/Fonts/#Familjen Grotesk"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="52"
+                            ResizeBorderThickness="0"
+                            GlassFrameThickness="1"
+                            CornerRadius="0" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- 2.5px high-contrast focus ring with 2.5px offset (docs/mockups/03-key-pill-logo-a11y.png) -->
+        <Style x:Key="BrandFocusVisual" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-5"
+                                BorderBrush="{DynamicResource FocusOutlineBrush}"
+                                BorderThickness="2.5"
+                                CornerRadius="9"
+                                SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavTabButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BrandFocusVisual}" />
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                                <Border x:Name="Indicator"
+                                        Height="2"
+                                        Margin="0,4,0,0"
+                                        CornerRadius="1"
+                                        Background="{DynamicResource PrimaryInkBrush}"
+                                        Visibility="Hidden" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CloseButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BrandFocusVisual}" />
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource NavHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryInkBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource PrimaryButtonBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonForegroundBrush}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="20,9" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BrandFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource PrimaryButtonHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1"
+            Background="{DynamicResource WindowBackgroundBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top navigation bar -->
+            <Grid Grid.Row="0" Margin="16,12,12,4">
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <Button x:Name="HomeNavButton"
+                            Content="Home"
+                            Tag="Active"
+                            Style="{StaticResource NavTabButtonStyle}"
+                            AutomationProperties.Name="Home"
+                            Click="OnHomeClick" />
+                    <Button x:Name="VocabularyNavButton"
+                            Content="Vocabulary"
+                            Style="{StaticResource NavTabButtonStyle}"
+                            AutomationProperties.Name="Vocabulary"
+                            Click="OnVocabularyClick" />
+                    <Button x:Name="SettingsNavButton"
+                            Content="Settings"
+                            Style="{StaticResource NavTabButtonStyle}"
+                            AutomationProperties.Name="Settings"
+                            Click="OnSettingsClick" />
+                </StackPanel>
+
+                <Button x:Name="CloseWindowButton"
+                        Content="&#x2715;"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource CloseButtonStyle}"
+                        ToolTip="Hide to tray"
+                        AutomationProperties.Name="Close window"
+                        AutomationProperties.HelpText="Hides the window and keeps AFKeyboard running in the tray"
+                        Click="OnCloseClick" />
+            </Grid>
+
+            <!-- Scrollable Home content (scales cleanly up to 200% DPI) -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          FocusVisualStyle="{StaticResource BrandFocusVisual}"
+                          AutomationProperties.Name="Home content">
+                <StackPanel VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            Margin="28,12,28,28"
+                            MaxWidth="440">
+
+                    <!-- Brand centerpiece: physical Trigger keycap -->
+                    <Grid x:Name="KeycapContainer"
+                          Width="148"
+                          Height="148"
+                          HorizontalAlignment="Center"
+                          Margin="0,4,0,26">
+                        <!-- Keycap base / bevel -->
+                        <Border x:Name="KeyBase"
+                                Background="{DynamicResource KeyBaseBrush}"
+                                BorderBrush="{DynamicResource KeyEdgeBrush}"
+                                BorderThickness="1"
+                                CornerRadius="22">
+                            <Border.Effect>
+                                <DropShadowEffect x:Name="KeyBaseShadow"
+                                                  Color="#000000"
+                                                  Direction="270"
+                                                  ShadowDepth="4"
+                                                  BlurRadius="14"
+                                                  Opacity="0.18" />
+                            </Border.Effect>
+                        </Border>
+
+                        <!-- Keycap top surface (depresses 4px when real Trigger is pressed) -->
+                        <Border x:Name="KeyTop"
+                                Margin="9,6,9,13"
+                                Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource KeyEdgeBrush}"
+                                BorderThickness="0.75"
+                                CornerRadius="15">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="KeyTopTransform" Y="0" />
+                            </Border.RenderTransform>
+                            <Grid>
+                                <!-- Listening LED: neutral grey/charcoal idle, orange ONLY while listening -->
+                                <Ellipse x:Name="KeyLed"
+                                         Width="11"
+                                         Height="11"
+                                         HorizontalAlignment="Right"
+                                         VerticalAlignment="Top"
+                                         Margin="0,12,12,0"
+                                         Fill="{DynamicResource IdleLedBrush}">
+                                    <Ellipse.Effect>
+                                        <DropShadowEffect x:Name="KeyLedGlow"
+                                                          Color="{DynamicResource ListeningLedColor}"
+                                                          ShadowDepth="0"
+                                                          BlurRadius="12"
+                                                          Opacity="0" />
+                                    </Ellipse.Effect>
+                                </Ellipse>
+
+                                <!-- Trigger key legend -->
+                                <TextBlock x:Name="KeyLabelText"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryInkBrush}"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Bottom"
+                                           Margin="14,0,10,12" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Status heading & subtitle (live region for screen readers) -->
+                    <TextBlock x:Name="HeadingText"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource PrimaryInkBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+
+                    <TextBlock x:Name="SubtitleText"
+                               FontSize="13.5"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0"
+                               AutomationProperties.LiveSetting="Polite" />
+
+                    <!-- Status badge (Ready / Listening) -->
+                    <Border x:Name="StatusBadgeBorder"
+                            HorizontalAlignment="Center"
+                            Margin="0,16,0,0"
+                            Padding="14,5"
+                            CornerRadius="12"
+                            Background="{DynamicResource BadgeBackgroundBrush}"
+                            BorderBrush="{DynamicResource BadgeBorderBrush}"
+                            BorderThickness="1">
+                        <TextBlock x:Name="StatusBadgeText"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Action button when API keys are missing -->
+                    <StackPanel x:Name="MissingKeysActions"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                Margin="0,18,0,0"
+                                Visibility="Collapsed">
+                        <Button x:Name="OpenSettingsButton"
+                                Content="Open Settings"
+                                Style="{StaticResource PrimaryActionButtonStyle}"
+                                AutomationProperties.Name="Open Settings"
+                                Click="OnSettingsClick" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

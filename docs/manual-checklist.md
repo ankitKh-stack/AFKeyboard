@@ -6,10 +6,18 @@ Run `install.ps1` first, so you're checking the new build ([README](../README.md
 
 ## Opening it
 
-- [ ] **Start menu:** exit AFKeyboard from the tray, then search for it in the Start menu. It has its own icon there and in the tray, and opens with no terminal window.
-- [ ] **Opening it twice:** open it from the Start menu again. It says it's already in the tray, and there's still one tray icon.
-- [ ] **Sign-in:** sign out and back in. The tray icon appears by itself, and AFKeyboard is listed in Settings → Apps → Startup.
+- [ ] **Start menu:** exit AFKeyboard from the tray, then search for it in the Start menu. It opens the branded Home window with no terminal window, and shows its icon in the tray.
+- [ ] **Close to tray:** close the window (`×`). The tray icon stays, Dictation still works, and clicking the tray icon (or **Open AFKeyboard**) brings the window back. **Exit** in the tray menu ends the app.
+- [ ] **Opening it twice:** open it from the Start menu again. The existing window comes to the front with no second copy and no message box.
+- [ ] **Sign-in:** sign out and back in. Only the tray icon appears (no window), and AFKeyboard is listed in Settings → Apps → Startup.
 - [ ] **Update:** run `install.ps1` while it's open. It comes back by itself, with your API keys and Vocabulary still there.
+
+## Branded window & accessibility
+
+- [ ] **Live Trigger feedback:** with Home visible, press Right Alt in another app — the on-screen key depresses, the orange LED lights only while listening (off when idle or thinking), and the window never takes focus.
+- [ ] **Missing API keys:** temporarily move `keys.bin` aside and open AFKeyboard — Home shows "Add your API keys to start" and **Open Settings**; saving keys returns Home to Ready.
+- [ ] **Light and dark:** switch Windows between Light and Dark mode while the window is open — the window updates live.
+- [ ] **Keyboard-only, screen reader, 200% DPI, animations:** Tab through all controls (visible high-contrast focus ring), test with Narrator, test at 200% scaling, and toggle Windows' "Animation effects" off (keycap snaps without animation).
 
 ## Apps
 

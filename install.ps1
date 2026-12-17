@@ -8,7 +8,6 @@ if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::
 }
 
 $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\AFKeyboard'
-$shortcutDirs = [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Startup')
 
 # Not the default publish folder: a copy started from there would lock the file.
 $buildDir = Join-Path $PSScriptRoot 'AFKeyboard\bin\install'
@@ -26,11 +25,14 @@ $exe = Join-Path $installDir 'AFKeyboard.exe'
 Copy-Item (Join-Path $buildDir 'AFKeyboard.exe') $exe -Force
 
 $shell = New-Object -ComObject WScript.Shell
-foreach ($dir in $shortcutDirs) {
-    $shortcut = $shell.CreateShortcut((Join-Path $dir 'AFKeyboard.lnk'))
-    $shortcut.TargetPath = $exe
-    $shortcut.Save()
-}
+$startMenuShortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'AFKeyboard.lnk'))
+$startMenuShortcut.TargetPath = $exe
+$startMenuShortcut.Save()
+
+$startupShortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'AFKeyboard.lnk'))
+$startupShortcut.TargetPath = $exe
+$startupShortcut.Arguments = '--startup'
+$startupShortcut.Save()
 
 Start-Process $exe
 Write-Host 'AFKeyboard is installed and running: look for its icon in the tray.'

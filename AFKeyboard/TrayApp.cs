@@ -1,19 +1,23 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Windows.Forms.Integration;
 using AFKeyboard.Audio;
 using AFKeyboard.Feedback;
 using AFKeyboard.Insertion;
 using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
 using AFKeyboard.Trigger;
+using AFKeyboard.UI;
 
 namespace AFKeyboard;
 
-/// <summary>Runs the app from a tray icon; opens settings on first run when no keys are stored.</summary>
+/// <summary>Runs the app in the tray alongside the branded WPF main window.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
+    private const string TriggerLabel = "Right Alt";
     private static readonly Color Red = Color.FromArgb(190, 40, 40), Amber = Color.FromArgb(160, 95, 0);
 
+    private readonly SynchronizationContext _ui;
     private readonly KeyStore _store = new(KeyStore.DefaultDirectory);
     private readonly VocabularyStore _vocabulary = new(KeyStore.DefaultDirectory);
     private readonly NotifyIcon _icon;
@@ -25,7 +29,10 @@ internal sealed class TrayApp : ApplicationContext
     private readonly Pill _pill = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 50 }; // runs while a Dictation is active, so Trigger timeouts fire
     private ApiKeys? _keys; // loaded when a Dictation starts
+    private bool _hasKeys;
+    private bool _isKeyPressed;
     private CancellationTokenSource? _processing; // the Dictation being processed, if any
+    private MainWindow? _window;
     private SettingsForm? _settings;
     private VocabularyForm? _vocabularyForm;
 
@@ -33,35 +40,68 @@ internal sealed class TrayApp : ApplicationContext
     private (byte[] Wav, nint Target)? _failed;
     private string? _lastText;
 
-    public TrayApp()
+    public TrayApp(LaunchOptions options)
     {
         var menu = new ContextMenuStrip(); // creating a control installs the UI SynchronizationContext the hook posts to
+        _ui = SynchronizationContext.Current!;
+
+        var openItem = menu.Items.Add("Open AFKeyboard", null, (_, _) => ShowMainWindow());
+        openItem.Font = new Font(openItem.Font, FontStyle.Bold);
+        menu.Items.Add(new ToolStripSeparator());
         _retryItem = menu.Items.Add("Retry last Dictation", null, (_, _) => OnTrigger(TriggerEvent.Retry));
         _copyItem = menu.Items.Add("Copy last Dictation", null, (_, _) => CopyLast());
         _retryItem.Enabled = _copyItem.Enabled = false;
-        menu.Items.Add("Vocabulary…", null, (_, _) => ShowForm(ref _vocabularyForm, () => new VocabularyForm(_vocabulary)));
+        menu.Items.Add("Vocabulary…", null, (_, _) => ShowVocabulary());
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
         _icon = new NotifyIcon
         {
-            Icon = Icon.ExtractIcon(Application.ExecutablePath, 0, SystemInformation.SmallIconSize.Width), // the .exe's own icon
+            Icon = Icon.ExtractIcon(System.Windows.Forms.Application.ExecutablePath, 0, SystemInformation.SmallIconSize.Width), // the .exe's own icon
             Text = "AFKeyboard",
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMainWindow(); };
 
+        _hasKeys = _store.Load() is not null;
         _tick.Tick += (_, _) => OnTrigger(TriggerEvent.Tick);
         _hook = new KeyboardHook(OnTrigger);
-        if (_store.Load() is null) ShowSettings();
+
+        if (!options.StartInTray)
+            ShowMainWindow();
+    }
+
+    /// <summary>Thread-safe entry point used by <see cref="SingleInstance"/> when a second copy launches.</summary>
+    public void RequestShowMainWindow() => _ui.Post(_ => ShowMainWindow(), null);
+
+    private void ShowMainWindow()
+    {
+        _hasKeys = _store.Load() is not null;
+        if (_window is null)
+        {
+            _window = new MainWindow(ShowSettings, ShowVocabulary);
+            ElementHost.EnableModelessKeyboardInterop(_window);
+        }
+        UpdateHome();
+        _window.BringToFront();
     }
 
     private void OnTrigger(TriggerEvent e)
     {
+        if (e == TriggerEvent.KeyDown) _isKeyPressed = true;
+        else if (e == TriggerEvent.KeyUp) _isKeyPressed = false;
+
         if (e is TriggerEvent.KeyDown or TriggerEvent.Retry && !_trigger.IsActive)
         {
             _keys = _store.Load();
-            if (_keys is null) { ShowSettings(); return; }
+            _hasKeys = _keys is not null;
+            if (!_hasKeys)
+            {
+                UpdateHome();
+                if (_window is not { IsVisible: true }) ShowMainWindow();
+                return;
+            }
         }
 
         foreach (var action in _trigger.Handle(e, Environment.TickCount64))
@@ -98,6 +138,13 @@ internal sealed class TrayApp : ApplicationContext
         _retryItem.Enabled = _failed is not null && !_trigger.IsActive;
         _copyItem.Enabled = _lastText is not null && !_trigger.IsActive; // not mid-paste: the clipboard restore would undo the copy
         UpdatePill();
+        UpdateHome();
+    }
+
+    private void UpdateHome()
+    {
+        if (_window is null) return;
+        _window.UpdateState(HomeState.From(_hasKeys, _trigger.State, _isKeyPressed, TriggerLabel));
     }
 
     private void UpdatePill()
@@ -210,7 +257,18 @@ internal sealed class TrayApp : ApplicationContext
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, null),
     };
 
-    private void ShowSettings() => ShowForm(ref _settings, () => new SettingsForm(_store));
+    private void ShowVocabulary() => ShowForm(ref _vocabularyForm, () => new VocabularyForm(_vocabulary));
+
+    private void ShowSettings() => ShowForm(ref _settings, () =>
+    {
+        var form = new SettingsForm(_store);
+        form.FormClosed += (_, _) =>
+        {
+            _hasKeys = _store.Load() is not null;
+            UpdateHome();
+        };
+        return form;
+    });
 
     /// <summary>Opens the window, or brings it to the front if it's already open.</summary>
     private static void ShowForm<T>(ref T? form, Func<T> create) where T : Form
@@ -231,8 +289,10 @@ internal sealed class TrayApp : ApplicationContext
         _pill.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
+        _window?.CloseForExit();
         _settings?.Close();
         _vocabularyForm?.Close();
+        System.Windows.Application.Current?.Shutdown();
         base.ExitThreadCore();
     }
 }

@@ -1,3 +1,5 @@
+using AFKeyboard.Settings;
+
 namespace AFKeyboard;
 
 static class Program
@@ -8,6 +10,7 @@ static class Program
         ApplicationConfiguration.Initialize();
 
         var options = LaunchOptions.Parse(args);
+        if (StartAtSignIn.LaunchedThisCopy()) options = options with { StartInTray = true };
         TrayApp? app = null;
 
         // Two copies would both answer the Trigger and insert the text twice.

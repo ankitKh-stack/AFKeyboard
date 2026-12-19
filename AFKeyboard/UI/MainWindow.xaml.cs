@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -14,6 +15,7 @@ using AFKeyboard.Pipeline;
 using AFKeyboard.Settings;
 using AFKeyboard.Trigger;
 using Microsoft.Win32;
+using Windows.ApplicationModel;
 
 namespace AFKeyboard.UI;
 
@@ -54,6 +56,7 @@ public partial class MainWindow : Window
     private bool _loadingKeys;
     private bool _loadingSettings;
     private bool _loadingVocabulary;
+    private int _startAtSignInUpdate;
     private bool _vocabularyUnreadable;
     private bool _vocabularyFileOverLimit;
     private bool _isDark;
@@ -90,7 +93,12 @@ public partial class MainWindow : Window
             ShowPage(MainPage.Home);
             HomeNavButton.Focus();
         };
-        Activated += (_, _) => _setup.OnWindowActivated();
+        StartAtSignInRow.Visibility = StartAtSignIn.IsPackaged ? Visibility.Visible : Visibility.Collapsed;
+        Activated += (_, _) =>
+        {
+            _setup.OnWindowActivated();
+            if (SettingsView.IsVisible) UpdateStartAtSignIn(); // the user may be back from changing it in Windows
+        };
         ApplyTheme();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
     }
@@ -381,6 +389,55 @@ public partial class MainWindow : Window
         finally
         {
             _loadingSettings = false;
+        }
+        UpdateStartAtSignIn();
+    }
+
+    private void OnStartAtSignInToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loadingSettings)
+            UpdateStartAtSignIn(turnOn: StartAtSignInToggle.IsChecked == true);
+    }
+
+    /// <summary>Shows Windows' own setting, after changing it if <paramref name="turnOn"/> is given.</summary>
+    private async void UpdateStartAtSignIn(bool? turnOn = null)
+    {
+        if (!StartAtSignIn.IsPackaged)
+            return;
+
+        var update = ++_startAtSignInUpdate;
+        StartAtSignInDisplay display;
+        try
+        {
+            display = StartAtSignInDisplay.From(turnOn is { } on ? await StartAtSignIn.SetAsync(on) : await StartAtSignIn.GetStateAsync());
+        }
+        catch (Exception ex) // whatever Windows throws, it must not end the app
+        {
+            Trace.WriteLine($"AFKeyboard: start at sign-in unavailable: {ex.Message}");
+            display = new(StartAtSignInToggle.IsChecked == true ^ turnOn is not null, false, "Couldn't read or change this here.", true);
+        }
+        if (update != _startAtSignInUpdate)
+            return; // a newer answer is coming
+
+        _loadingSettings = true;
+        StartAtSignInToggle.IsChecked = display.IsOn;
+        _loadingSettings = false;
+        StartAtSignInToggle.IsEnabled = display.CanChange;
+        StartAtSignInLink.Visibility = display.LinkToWindowsSettings ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetHelpText(StartAtSignInToggle, display.Text);
+        if (StartAtSignInText.Text == display.Text)
+            return;
+        StartAtSignInText.Text = display.Text;
+        RaiseLiveRegionChanged(StartAtSignInText);
+    }
+
+    private void OnOpenStartupAppsClick(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true })?.Dispose(); }
+        catch (Win32Exception ex)
+        {
+            Trace.WriteLine($"AFKeyboard: couldn't open Startup Apps: {ex.Message}");
+            ShowBanner(SettingsNoticeBanner, SettingsNoticeText, "Couldn't open Windows Settings. Go to Apps > Startup.", BannerKind.Error);
         }
     }
 

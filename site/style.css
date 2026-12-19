@@ -1,0 +1,37 @@
+/* Colors and type come from docs/mockups/README.md. Orange means "listening", so it never appears here. */
+@font-face { font-family: "Familjen Grotesk"; src: url(fonts/FamiljenGrotesk-Regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Familjen Grotesk"; src: url(fonts/FamiljenGrotesk-SemiBold.ttf); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Familjen Grotesk"; src: url(fonts/FamiljenGrotesk-Bold.ttf); font-weight: 700; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #e4e7ea; --surface: #f6f7f8; --key-base: #cdd2d7; --key-edge: #b3bac1;
+  --ink: #23282d; --muted: #525b64; --led: #c2c8cf; --focus: #1f2428;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202427; --surface: #343a3f; --key-base: #111416; --key-edge: #000;
+    --ink: #f0f2f3; --muted: #adb5bc; --led: #4a5259; --focus: #f0f2f3;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.6 "Familjen Grotesk", system-ui, sans-serif; }
+header, main, footer { max-width: 42rem; margin: 0 auto; padding: 1.25rem; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1.5rem; }
+header a { font-weight: 600; text-decoration: none; }
+a { color: inherit; text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2.5px; border-radius: 4px; }
+h1 { font-size: clamp(2rem, 8vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .75rem; }
+h2 { font-size: 1.375rem; line-height: 1.25; margin: 2.5rem 0 .5rem; }
+p, ul, ol { margin: 0 0 1rem; }
+ul, ol { padding-left: 1.25rem; }
+li { margin-bottom: .4rem; }
+.lead { font-size: 1.25rem; line-height: 1.45; }
+.muted, footer { color: var(--muted); }
+footer { margin-top: 2rem; font-size: .9375rem; }
+
+.key { position: relative; width: 9.25rem; height: 9.25rem; margin: 1.5rem 0 2.25rem; border-radius: 1.4rem; background: var(--key-base); box-shadow: 0 4px 0 var(--key-edge), 0 10px 20px #0003; }
+.key span { position: absolute; inset: .4rem .56rem .8rem; border-radius: .94rem; background: var(--surface); padding: 0 .9rem .6rem; display: flex; align-items: flex-end; font-weight: 600; }
+.key span::after { content: ""; position: absolute; top: .75rem; right: .75rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--led); }

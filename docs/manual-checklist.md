@@ -12,6 +12,18 @@ Run `install.ps1` first, so you're checking the new build ([README](../README.md
 - [ ] **Sign-in:** sign out and back in. Only the tray icon appears (no window), and AFKeyboard is listed in Settings → Apps → Startup.
 - [ ] **Update:** run `install.ps1` while it's open. It comes back by itself, with your API keys and Vocabulary still there.
 
+## The package
+
+For a package from `package.ps1` ([how to sign and install one](../README.md#package)). Exit AFKeyboard, remove the local build and move `%APPDATA%\AFKeyboard` aside first: if that folder exists, the package uses it and uninstalling leaves it. Put it back afterwards.
+
+- [ ] **Install without .NET:** on a PC or clean test environment with no .NET installed, install the package and open AFKeyboard from the Start menu. Setup opens and a Dictation works.
+- [ ] **Logo:** the new key logo shows in the Start menu, the taskbar, the tray and Settings → Apps → Installed apps, in light and dark mode.
+- [ ] **Sign-in:** after opening the app once (Windows needs that), sign out and back in without changing anything. Only the tray icon appears, with no window.
+- [ ] **Turn it off and on in the app:** switch off **Start at sign-in** in Settings, then sign out and in: AFKeyboard doesn't start. Switch it on and repeat: it does.
+- [ ] **Turn it off in Windows:** turn AFKeyboard off in Windows Settings → Apps → Startup and go back to the app's Settings. The switch is off and greyed out, with "Turned off in Windows Startup Apps." **Open Windows Settings** goes to the right page. Turn it on there and come back: the switch is on again.
+- [ ] **Update:** raise the version, build, sign and install over the old one. API keys, Vocabulary, Trigger key, sounds and the sign-in choice are kept, and Settings shows the new version.
+- [ ] **Uninstall:** uninstall from Windows Settings. `%LOCALAPPDATA%\Packages\AFKeyboard_*` and `%APPDATA%\AFKeyboard` don't exist, and AFKeyboard is gone from the Start menu and Startup apps.
+
 ## Branded window & accessibility
 
 - [ ] **Live Trigger feedback:** with Home visible, press Right Alt in another app — the on-screen key depresses, the orange LED lights only while listening (off when idle or thinking), and the window never takes focus.

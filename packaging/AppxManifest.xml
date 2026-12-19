@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Identity and PublisherDisplayName are stand-ins: Partner Center gives the real ones once the name is reserved (#25).
+     package.ps1 fills in Version. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="AFKeyboard" Publisher="CN=AFKeyboard" Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>AFKeyboard</DisplayName>
+    <PublisherDisplayName>AFKeyboard</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+  <Applications>
+    <Application Id="AFKeyboard" Executable="AFKeyboard.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="AFKeyboard"
+                          Description="Hold a key, speak, and clean text appears where you were typing."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- TaskId is also in AFKeyboard/Settings/StartAtSignIn.cs -->
+        <desktop:Extension Category="windows.startupTask" Executable="AFKeyboard.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="AFKeyboardStartup" Enabled="true" DisplayName="AFKeyboard" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

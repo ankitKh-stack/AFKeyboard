@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy: AFKeyboard</title>
+  <meta name="description" content="What AFKeyboard sends, to whom, and what stays on your PC.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a href="./">AFKeyboard</a>
+  <a href="privacy.html" aria-current="page">Privacy</a>
+</header>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="muted">Last updated 19 December 2026</p>
+  <p class="lead">Your audio and Vocabulary go to Deepgram. The text goes to Groq. The app saves no speech or text, and it sends nothing to me, the developer.</p>
+
+  <h2>What is sent, and to whom</h2>
+  <ul>
+    <li><strong>Deepgram</strong> gets the audio of each dictation and all of your Vocabulary (the list of names and words you add), to turn speech into text.</li>
+    <li><strong>Groq</strong> gets the text Deepgram returns, to remove filler words and fix punctuation.</li>
+    <li>Each of them gets your API key for its own service, with every dictation and when you check your keys.</li>
+  </ul>
+  <p>Everything is sent over an encrypted connection. The app contacts no other service. It has no analytics, ads or crash reporting of its own. Separately, Microsoft may show me install and crash statistics for apps in its Store.</p>
+
+  <h2>When the microphone is on</h2>
+  <p>Only while you dictate, and during the microphone step of setup. The setup step just measures loudness: it keeps and sends no audio. If you cancel with Esc while you're speaking, or there is only silence, the audio isn't sent.</p>
+
+  <h2>The keyboard</h2>
+  <p>To notice the key you hold to talk, the app has to receive every key press from Windows. It looks only for that key, and for Esc during a dictation. It doesn't record or send what you type.</p>
+
+  <h2>What stays in memory for a while</h2>
+  <p>The app never writes your audio or text to a file. It keeps your last text, or the audio if a dictation failed, in memory so you can copy it or try again. That is cleared when your next dictation is processed or the app closes.</p>
+  <p>Text reaches your other apps through the Windows clipboard. The app asks Windows to leave it out of clipboard history and cloud sync, then tries to put back what was there before. If you switch windows, or the app you're in runs as administrator, the text stays on the clipboard so you can paste it yourself.</p>
+
+  <h2>What is saved on your PC</h2>
+  <ul>
+    <li><strong>Your API keys</strong>, encrypted by Windows for your Windows account.</li>
+    <li><strong>Your Vocabulary and settings</strong>, as plain text files.</li>
+  </ul>
+  <p>They are in AFKeyboard's own app data folder. Uninstalling the Microsoft Store version deletes them, unless you also ran a version built from the source code: then they stay in <code>%APPDATA%\AFKeyboard</code>, and you can delete that folder.</p>
+
+  <h2>What Deepgram and Groq do with it</h2>
+  <p>You use your own accounts, so their terms with you apply: see the privacy policies of <a href="https://deepgram.com/privacy">Deepgram</a> and <a href="https://groq.com/privacy-policy">Groq</a>.</p>
+  <ul>
+    <li>Deepgram has a program that stores parts of customers' data to improve its models. AFKeyboard doesn't currently ask Deepgram to leave your requests out of it.</li>
+    <li>Groq says it doesn't keep requests by default, but may log some for up to 30 days to fix errors or investigate abuse. You can turn that off in <a href="https://console.groq.com/settings/data-controls">Groq's data controls</a>.</li>
+  </ul>
+
+  <h2>Problem details</h2>
+  <p>“Copy problem details” in Settings copies the app version, Windows version and recent errors: the time, the step, the kind of error and its status code. It never includes your speech, text, Vocabulary or keys. Nothing is sent unless you send it.</p>
+
+  <h2>Invites</h2>
+  <p>If you ask for an invite, I use your contact details and Microsoft account email only to reply and to add you to the Store's invite list. Ask and I'll delete them.</p>
+
+  <h2>This website</h2>
+  <p>It has no trackers or cookies and loads nothing from other sites. It is hosted on GitHub Pages, and <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub logs visitors' IP addresses</a> for security.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If this policy changes, the new version appears here with a new date. Questions? Email <a href="mailto:CONTACT-EMAIL">CONTACT-EMAIL</a>.</p>
+</main>
+<footer><a href="https://github.com/ankitKh-stack/AFKeyboard">Read the source code</a> to check any of this.</footer>
+</body>
+</html>

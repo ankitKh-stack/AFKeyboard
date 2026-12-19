@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AFKeyboard: voice dictation for Windows</title>
+  <meta name="description" content="Hold a key, talk, let go. Clean text appears where your cursor is. An invite-only Windows app for English.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a href="./" aria-current="page">AFKeyboard</a>
+  <a href="privacy.html">Privacy</a>
+</header>
+<main>
+  <div class="key" aria-hidden="true"><span>Right Alt</span></div>
+  <h1>Hold it. Talk. Let go.</h1>
+  <p class="lead">AFKeyboard is voice dictation for Windows. Hold a key and speak, and your words appear where your cursor is, with the “um”s removed and the punctuation in place.</p>
+  <p class="muted">Invite-only for now. Windows and English only. You need your own Deepgram and Groq API keys.</p>
+
+  <h2>How it works</h2>
+  <ol>
+    <li>Put your cursor in the app you want to write in.</li>
+    <li>Hold Right Alt (or Right Ctrl) and talk. Double-tap it to go hands-free.</li>
+    <li>Let go. The cleaned-up text is pasted at your cursor.</li>
+  </ol>
+  <p>You can add names and words it should listen for. It won't paste into apps running as administrator: there, the text waits on your clipboard.</p>
+
+  <h2>What you need</h2>
+  <ul>
+    <li>A PC with a 64-bit Intel or AMD processor, and Windows 11 or Windows 10 version 2004 or later</li>
+    <li>A microphone and an internet connection</li>
+    <li>Your own API keys from <a href="https://console.deepgram.com/">Deepgram</a>, which turns speech into text, and <a href="https://console.groq.com/keys">Groq</a>, which cleans it up. An API key is a password that lets the app use your account. Setup shows you how to get both. Any charges are between you and them.</li>
+  </ul>
+
+  <h2 id="invite">Get an invite</h2>
+  <p>AFKeyboard is free and shared with a small group through a private Microsoft Store link. To ask for an invite, email <a href="mailto:CONTACT-EMAIL">CONTACT-EMAIL</a>. I'll need the email of the Microsoft account you use in the Store, because only accounts on the list can install it.</p>
+
+  <h2>What happens to your speech</h2>
+  <p>Your audio goes to Deepgram and the text goes to Groq. AFKeyboard doesn't save either one. The <a href="privacy.html">privacy policy</a> has the details, and you can <a href="https://github.com/ankitKh-stack/AFKeyboard">read the source code</a>.</p>
+</main>
+<footer>Questions or problems? Email <a href="mailto:CONTACT-EMAIL">CONTACT-EMAIL</a>.</footer>
+</body>
+</html>

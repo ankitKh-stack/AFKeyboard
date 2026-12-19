@@ -255,6 +255,9 @@
                                 <Setter TargetName="Knob" Property="Margin" Value="0,0,3,0" />
                                 <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource PrimaryButtonForegroundBrush}" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.5" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -783,6 +786,43 @@
                                           Checked="OnSoundsToggled"
                                           Unchecked="OnSoundsToggled" />
                             </Grid>
+
+                            <!-- Start at sign-in: only in the installed package -->
+                            <StackPanel x:Name="StartAtSignInRow">
+                                <Border Height="1"
+                                        Background="{DynamicResource BadgeBorderBrush}"
+                                        Margin="0,12" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                        <TextBlock Text="Start at sign-in"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryInkBrush}" />
+                                        <TextBlock x:Name="StartAtSignInText"
+                                                   AutomationProperties.LiveSetting="Polite"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                        <TextBlock x:Name="StartAtSignInLink"
+                                                   FontSize="12"
+                                                   Margin="0,2,0,0"
+                                                   Visibility="Collapsed"><Hyperlink Foreground="{DynamicResource PrimaryInkBrush}"
+                                                                                    FocusVisualStyle="{StaticResource BrandFocusVisual}"
+                                                                                    Click="OnOpenStartupAppsClick">Open Windows Settings</Hyperlink></TextBlock>
+                                    </StackPanel>
+                                    <CheckBox x:Name="StartAtSignInToggle"
+                                              Grid.Column="1"
+                                              Style="{StaticResource ToggleSwitchStyle}"
+                                              AutomationProperties.Name="Start at sign-in"
+                                              Checked="OnStartAtSignInToggled"
+                                              Unchecked="OnStartAtSignInToggled" />
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

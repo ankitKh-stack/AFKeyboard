@@ -1,10 +1,10 @@
 # AFKeyboard
 
-A personal Windows voice dictation tray app. Hold **Right Alt**, speak, release, and Cleaned Text appears at the cursor of whatever app you're in, typically about 1.3 s after release.
+A Windows voice dictation tray app. Hold **Right Alt**, speak, release, and Cleaned Text appears at the cursor of whatever app you're in, typically about 1.3 s after release.
 
-Speech goes to Deepgram (nova-3) for the Raw Transcript, then to Groq (`openai/gpt-oss-120b`) for cleanup: filler words removed, punctuation and formatting fixed. English only, one user, your own API keys.
+Speech goes to Deepgram (nova-3) for the Raw Transcript, then to Groq (`openai/gpt-oss-120b`) for cleanup: filler words removed, punctuation and formatting fixed. English only, invite-only, your own API keys.
 
-> **Personal build. Never share it:** it holds your API keys on the device.
+> No API keys ship with the app: each person enters their own ([ADR 0001](docs/adr/0001-users-bring-their-own-keys.md)).
 
 Terms (Dictation, Trigger, Raw Transcript, Cleaned Text, Vocabulary, Insertion) are defined in [GLOSSARY.md](GLOSSARY.md). The full design is in the [Windows v1 spec](.scratch/voice-dictation/spec.md).
 
@@ -71,7 +71,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 Run it from the repo root, in a normal (not admin) terminal. It builds AFKeyboard, installs it to `%LOCALAPPDATA%\Programs\AFKeyboard`, adds it to the Start menu, sets it to start when you sign in, and opens it. It uses the .NET 10 runtime that came with the SDK. No signing or auto-update.
 
 - **Update:** run it again after code changes. It closes AFKeyboard if it's open and starts the new version. Your API keys and Vocabulary are kept.
-- **Don't start at sign-in:** turn AFKeyboard off in Windows Settings → Apps → Startup. Updates leave it off.
+- **Don't start at sign-in:** turn AFKeyboard off in Windows Settings → Apps → Startup. Updates leave it off. (The switch in the app's own Settings is only in the [package](#package).)
 - **Remove:** exit AFKeyboard from the tray, then run:
 
 ```powershell
@@ -84,15 +84,53 @@ That keeps your API keys and Vocabulary. To delete them too:
 Remove-Item -Recurse "$env:APPDATA\AFKeyboard"
 ```
 
+### Package
+
+```powershell
+powershell -ExecutionPolicy Bypass -File package.ps1
+```
+
+Makes `AFKeyboard\bin\AFKeyboard-<version>.msix`, the package other people install, with .NET included. It needs the Windows SDK. Raise `<Version>` in `AFKeyboard/AFKeyboard.csproj` for every package: Windows only updates to a higher one.
+
+The Store signs the package. To try it on a PC first, sign it yourself. Once, make a certificate:
+
+```powershell
+$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=AFKeyboard' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+Export-Certificate $cert "$env:TEMP\AFKeyboard.cer"
+```
+
+Trust it, from an admin terminal:
+
+```powershell
+Import-Certificate "$env:TEMP\AFKeyboard.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+```
+
+Then for each package, from a normal terminal in the repo root:
+
+```powershell
+$msix = 'AFKeyboard\bin\AFKeyboard-1.0.0.msix'
+$signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
+& $signtool sign /fd SHA256 /n AFKeyboard $msix
+Add-AppxPackage $msix
+```
+
+Remove the local build first: only one copy runs at a time. When you're done, uninstall the package and delete the certificate from both places (`CurrentUser\My` and, as admin, `LocalMachine\TrustedPeople`).
+
 Run the [manual checklist](docs/manual-checklist.md) on a new build before relying on it.
+
+### Website
+
+`site/` is the public page and privacy policy: plain HTML, so open `site/index.html` to preview it. Before publishing, replace every `CONTACT-EMAIL` in it with the address to publish. Then run the **Publish website** workflow on GitHub; it needs Pages set to deploy from GitHub Actions. If you change what the app sends or saves, update `site/privacy.html` too.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `SettingsForm.cs`, `VocabularyForm.cs`, `Settings/` (DPAPI key storage, the Vocabulary file) |
+| `AFKeyboard/` | The app: `Program.cs`, `TrayApp.cs`, `UI/` (the main window and setup), `Settings/` (DPAPI key storage, the Vocabulary and settings files, start at sign-in) |
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
-| `install.ps1` | Installs or updates the app for the current user |
+| `install.ps1` | Installs or updates a local build for the current user |
+| `package.ps1`, `packaging/` | Builds the MSIX package: its manifest, logo images and the script that draws them |
+| `site/` | The public website and privacy policy |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |

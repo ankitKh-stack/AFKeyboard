@@ -1,0 +1,22 @@
+# Publishes site/ to GitHub Pages. Only runs by hand, so nothing goes live by accident.
+name: Publish website
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the contact email is filled in
+        run: '! grep -rn CONTACT-EMAIL site'
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

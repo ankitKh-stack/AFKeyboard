@@ -4,7 +4,6 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -38,11 +37,7 @@ class MainActivity : ComponentActivity() {
     private var microphoneOn by mutableStateOf(false)
     private var accessibilityOn by mutableStateOf(false)
 
-    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        // Once refused for good, Android no longer asks: only its settings page can allow it.
-        if (!allowed && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-    }
+    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {} // onResume shows the answer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

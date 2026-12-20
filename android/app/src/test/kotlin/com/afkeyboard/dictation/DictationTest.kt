@@ -165,7 +165,7 @@ class DictationTest {
     }
 
     @Test
-    fun `Groq gets the transcript with the cleanup prompt file Windows uses`() = phone { phone ->
+    fun `Groq gets the Raw Transcript with the cleanup prompt file Windows uses`() = phone { phone ->
         holdAndSpeak(phone)
 
         assertEquals(2, phone.http.calls.size)
@@ -321,5 +321,31 @@ class DictationTest {
 
         advanceTimeBy(1_001)
         assertFalse(phone.bubble.visible)
+    }
+
+    @Test
+    fun `a failure still shows when the keyboard has closed, then the bubble goes`() = phone { phone ->
+        phone.http.deepgram = { delay(1_000); throw IOException("offline") }
+        holdAndSpeak(phone)
+        phone.dictation.onField(InputType.TYPE_NULL, keyboardOpen = false)
+        advanceTimeBy(1_001)
+        assertEquals(Bubble(true, FAILED), phone.bubble)
+
+        phone.dictation.onField(TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, keyboardOpen = true)
+        assertFalse(phone.bubble.visible)
+
+        advanceTimeBy(2_001)
+        assertEquals(Bubble(false, READY), phone.bubble)
+    }
+
+    @Test
+    fun `nothing is inserted if the cursor has moved to a password field`() = phone { phone ->
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        holdAndSpeak(phone)
+        phone.dictation.onField(TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, keyboardOpen = true)
+        advanceTimeBy(1_001)
+
+        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(emptyList<String>(), phone.inserted)
     }
 }

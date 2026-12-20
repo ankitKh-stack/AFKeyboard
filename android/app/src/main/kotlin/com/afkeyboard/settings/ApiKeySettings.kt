@@ -2,7 +2,6 @@ package com.afkeyboard.settings
 
 import com.afkeyboard.pipeline.ApiKeyCheckResult
 import com.afkeyboard.pipeline.ApiKeyChecker
-import com.afkeyboard.pipeline.KeyCheckStatus.ACCEPTED
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,7 +12,7 @@ class ApiKeySettings(private val store: ApiKeyStore, private val checker: ApiKey
     suspend fun checkAndSave(deepgram: String, groq: String): ApiKeyCheckResult {
         val candidate = ApiKeys(deepgram.trim(), groq.trim())
         val result = checker.check(candidate)
-        if (result == ApiKeyCheckResult(ACCEPTED, ACCEPTED)) withContext(Dispatchers.IO) { store.save(candidate) }
+        if (result.accepted) withContext(Dispatchers.IO) { store.save(candidate) }
         return result
     }
 }

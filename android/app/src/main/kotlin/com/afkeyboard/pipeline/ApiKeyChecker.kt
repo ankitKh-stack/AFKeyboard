@@ -7,7 +7,9 @@ import java.io.IOException
 
 enum class KeyCheckStatus { ACCEPTED, REJECTED, UNREACHABLE }
 
-data class ApiKeyCheckResult(val deepgram: KeyCheckStatus, val groq: KeyCheckStatus)
+data class ApiKeyCheckResult(val deepgram: KeyCheckStatus, val groq: KeyCheckStatus) {
+    val accepted get() = deepgram == KeyCheckStatus.ACCEPTED && groq == KeyCheckStatus.ACCEPTED
+}
 
 /** Checks Deepgram and Groq API keys without spending credit. */
 class ApiKeyChecker(private val http: Http) {

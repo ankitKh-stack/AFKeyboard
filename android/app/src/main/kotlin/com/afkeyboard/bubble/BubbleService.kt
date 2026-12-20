@@ -79,7 +79,7 @@ class BubbleService : AccessibilityService() {
             Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, "#343a3f")
             Look.LISTENING -> Triple("●", R.string.bubble_listening, "#e54d12") // orange means only this
             Look.THINKING -> Triple("•••", R.string.bubble_thinking, "#343a3f")
-            Look.FAILED -> Triple("!", R.string.bubble_failed, "#b42318")
+            Look.FAILED -> Triple("✕", R.string.bubble_failed, "#b42318")
         }
         view.text = text
         view.contentDescription = getString(description)
@@ -93,7 +93,7 @@ class BubbleService : AccessibilityService() {
 
     private fun vibrate() = getSystemService(Vibrator::class.java).vibrate(
         VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK),
-        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY), // others are dropped from the background
+        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY), // the default, touch, is dropped from the background
     )
 
     @SuppressLint("ClickableViewAccessibility") // starting it from TalkBack comes with the final bubble (#39)

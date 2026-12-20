@@ -55,7 +55,7 @@ fun ApiKeysSection(settings: ApiKeySettings) {
             message = try {
                 val checked = settings.checkAndSave(deepgram, groq)
                 result = checked
-                if (checked == ApiKeyCheckResult(KeyCheckStatus.ACCEPTED, KeyCheckStatus.ACCEPTED)) "Your keys are saved."
+                if (checked.accepted) "Your keys are saved."
                 else "Not saved. Both keys have to be accepted first."
             } catch (e: CancellationException) {
                 throw e

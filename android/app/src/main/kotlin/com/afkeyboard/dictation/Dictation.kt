@@ -25,12 +25,14 @@ class Dictation(
 ) {
     private var bubble = Bubble(visible = false, Look.READY)
     private var fieldTakesText = false
+    private var onPassword = false
     private var released = false
     private var job: Job? = null
 
     /** [inputType] is the [InputType] of the field with the cursor, or TYPE_NULL if there is none. */
     fun onField(inputType: Int, keyboardOpen: Boolean) {
-        fieldTakesText = keyboardOpen && takesText(inputType)
+        onPassword = isPassword(inputType)
+        fieldTakesText = keyboardOpen && !onPassword && inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT
         become(bubble.look)
     }
 
@@ -59,7 +61,7 @@ class Dictation(
     private suspend fun run() {
         val inserted = try {
             val text = pipeline.run(wav(record()))
-            inserter.insert(text.replace(LINE_BREAKS, " ")) // a line break could act as Enter
+            !onPassword && inserter.insert(text.replace(LINE_BREAKS, " ")) // a line break could act as Enter
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -80,7 +82,8 @@ class Dictation(
     }.toList()
 
     private fun become(look: Look) {
-        val next = Bubble(fieldTakesText || look.active, look)
+        val visible = fieldTakesText || look.active || look == Look.FAILED && !onPassword
+        val next = Bubble(visible, look)
         if (next == bubble) return
         bubble = next
         show(next)
@@ -90,12 +93,11 @@ class Dictation(
         const val FAILED_MS = 2_000L
         val LINE_BREAKS = Regex("[\\r\\n]+")
 
-        fun takesText(inputType: Int) =
-            inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
-                inputType and InputType.TYPE_MASK_VARIATION !in setOf(
-                    InputType.TYPE_TEXT_VARIATION_PASSWORD,
-                    InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-                )
+        fun isPassword(inputType: Int) = inputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION) in setOf(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+        )
     }
 }

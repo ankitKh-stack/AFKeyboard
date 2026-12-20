@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.0.0</Version> <!-- raise it for every package: Windows only updates to a higher one -->
+    <Version>1.0.1</Version> <!-- raise it for every package: Windows only updates to a higher one -->
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>

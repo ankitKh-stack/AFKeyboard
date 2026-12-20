@@ -96,7 +96,7 @@ The Store signs the package. To try it on a PC first, sign it yourself. Once, ma
 
 ```powershell
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=AFKeyboard' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-Export-Certificate $cert "$env:TEMP\AFKeyboard.cer"
+Export-Certificate -Cert $cert -FilePath "$env:TEMP\AFKeyboard.cer"
 ```
 
 Trust it, from an admin terminal:

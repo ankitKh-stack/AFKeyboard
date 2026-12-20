@@ -118,6 +118,36 @@ Remove the local build first: only one copy runs at a time. When you're done, un
 
 Run the [manual checklist](docs/manual-checklist.md) on a new build before relying on it.
 
+### Android
+
+The Android app is a separate Kotlin app in `android/` ([ADR 0005](docs/adr/0005-separate-kotlin-android-app.md)), for Android 13 and newer. It's being built: [the spec](https://github.com/ankitKh-stack/AFKeyboard/issues/29) lists what's coming.
+
+You need JDK 17 and the Android SDK (platform 35 and build-tools 35.0.0). If `ANDROID_HOME` isn't set, put the SDK's path in `android/local.properties`:
+
+```properties
+sdk.dir=C\:/Program Files (x86)/Android/android-sdk
+```
+
+Run these from `android/`. To install it or update it on a phone connected over USB, with USB debugging on:
+
+```powershell
+.\gradlew installDebug
+```
+
+To build without a phone (the APK lands in `app/build/outputs/apk/debug/`):
+
+```powershell
+.\gradlew assembleDebug
+```
+
+To run the offline tests, which need no phone or keys:
+
+```powershell
+.\gradlew testDebugUnitTest
+```
+
+Open AFKeyboard on the phone and enter your Deepgram and Groq keys.
+
 ### Website
 
 `site/` is the public page and privacy policy: plain HTML, so open `site/index.html` to preview it. Before publishing, replace every `CONTACT-EMAIL` in it with the address to publish. Then run the **Publish website** workflow on GitHub; it needs Pages set to deploy from GitHub Actions. If you change what the app sends or saves, update `site/privacy.html` too.
@@ -130,6 +160,7 @@ Run the [manual checklist](docs/manual-checklist.md) on a new build before relyi
 | `AFKeyboard.Tests/` | xUnit tests; never ships |
 | `install.ps1` | Installs or updates a local build for the current user |
 | `package.ps1`, `packaging/` | Builds the MSIX package: its manifest, logo images and the script that draws them |
+| `android/` | The Android app; it builds from the same cleanup prompt file as Windows |
 | `site/` | The public website and privacy policy |
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
@@ -143,6 +174,7 @@ Run the [manual checklist](docs/manual-checklist.md) on a new build before relyi
 ## Privacy
 
 - API keys are encrypted with DPAPI (current Windows user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs.
+- On Android, API keys are encrypted with a key held by Android Keystore and left out of backups and device transfer.
 - Your Vocabulary is plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo. All of it is sent to Deepgram with each Dictation.
 - Audio stays in memory only and is never written to disk. A failed Dictation's audio, and the last text, are kept in memory until the next Dictation is processed or the app exits, so you can retry or copy from the tray.
 - The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed.

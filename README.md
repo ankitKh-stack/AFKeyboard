@@ -59,6 +59,7 @@ Run this after any change to the cleanup prompt, the golden set's terms or a pro
 
 - Nine text cases go through cleanup only.
 - Your own recordings go through the whole pipeline. They live in `testdata/voice/`, which is gitignored: back it up yourself.
+- Recordings of silence from the phone must give no text, see [Android](#android). Without any, that one test fails with "No data found".
 
 To add a recording, save a WAV there (Windows Sound Recorder can, with its format set to WAV) and add its expected note to `VoiceNotes` in `AFKeyboard.Tests/GoldenTests.cs`.
 
@@ -146,6 +147,18 @@ To run the offline tests, which need no phone or keys:
 .\gradlew testDebugUnitTest
 ```
 
+To check that silence never becomes text, record some on the phone and send it through the real providers. Put the phone on USB with the app installed and a text field open, run the first command once for each scene (`quiet-room`, `noisy-room`, `voices`, `fingers`), then run the test from the repo root:
+
+```powershell
+.\record-silence.ps1 quiet-room
+```
+
+```powershell
+dotnet test --filter "Golden&Phone_silence"
+```
+
+It uses the keys stored by the Windows app, and prints what each recording became. Any text fails, except from `voices` (a TV or people nearby), which is only printed.
+
 Open AFKeyboard on the phone, enter your Deepgram and Groq keys, allow the microphone and turn AFKeyboard on in Accessibility settings. A bubble then appears beside the keyboard in text fields (never password fields): hold it, speak and let go.
 
 ### Website
@@ -177,5 +190,5 @@ Open AFKeyboard on the phone, enter your Deepgram and Groq keys, allow the micro
 - On Android, API keys are encrypted with a key held by Android Keystore and left out of backups and device transfer.
 - Your Vocabulary is plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo. All of it is sent to Deepgram with each Dictation.
 - Audio stays in memory only and is never written to disk. A failed Dictation's audio, and the last text, are kept in memory until the next Dictation is processed or the app exits, so you can retry or copy from the tray.
-- The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed.
+- The golden set's recordings are the exception: files you save yourself in `testdata/voice/`, never committed. So are the phone recordings that `android/record-silence.ps1` collects in `testdata/phone-silence/`: only while that script runs (15 minutes at most), a debug build also keeps what it sends on the phone, until the script has copied it.
 - Each Dictation's audio is sent to Deepgram and its transcript to Groq.

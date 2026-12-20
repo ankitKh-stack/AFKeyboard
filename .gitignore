@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # The user's voice recordings for the golden set: on this PC only
 testdata/voice/
+
+# Recordings of silence and room noise from the phone
+testdata/phone-silence/

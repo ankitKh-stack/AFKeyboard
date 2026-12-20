@@ -57,31 +57,46 @@ public sealed class GoldenTests(ITestOutputHelper output)
     public static TheoryData<int> TextCaseNumbers => [.. TextCases.Select(c => c.Number)];
     public static TheoryData<string> Recordings => [.. VoiceNotes.Keys];
 
+    // <scene>/<time>.wav, collected by android/record-silence.ps1.
+    public static TheoryData<string> PhoneSilence => Directory.Exists(TestData("phone-silence"))
+        ? [.. Directory.GetFiles(TestData("phone-silence"), "*.wav", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(TestData("phone-silence"), f))]
+        : [];
+
     [Theory]
     [MemberData(nameof(TextCaseNumbers))]
     public async Task Cleans_up_the_text_case(int number)
     {
         var (_, raw, note) = TextCases.Single(c => c.Number == number);
-        await Check($"Text case {number}", [], raw, note);
+        await Check($"Text case {number}", [], raw, note, GoldenVocabulary);
     }
 
     [Theory]
     [MemberData(nameof(Recordings))]
     public async Task Dictates_the_recording(string name) =>
-        await Check($"Recording {name}", await File.ReadAllBytesAsync(Path.Combine(VoiceFolder(), name + ".wav")), null, VoiceNotes[name]);
+        await Check($"Recording {name}", await File.ReadAllBytesAsync(Path.Combine(TestData("voice"), name + ".wav")), null, VoiceNotes[name], GoldenVocabulary);
+
+    /// <summary>
+    /// Android sends nearly everything (#32), so silence must come back empty. Its requests are the same as these, with no Vocabulary.
+    /// Voices nearby may well be transcribed, so those are only printed.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PhoneSilence))]
+    public async Task Phone_silence_gives_no_text(string file) =>
+        await Check($"Phone {file}", await File.ReadAllBytesAsync(Path.Combine(TestData("phone-silence"), file)), null,
+            new(file.StartsWith("voices") ? int.MaxValue : 0, [], []), []);
 
     [Fact]
     public void Every_recording_has_an_expected_note() =>
-        Assert.Empty(Directory.GetFiles(VoiceFolder(), "*.wav").Select(Path.GetFileNameWithoutExtension).Except(VoiceNotes.Keys));
+        Assert.Empty(Directory.GetFiles(TestData("voice"), "*.wav").Select(Path.GetFileNameWithoutExtension).Except(VoiceNotes.Keys));
 
     /// <param name="transcript">Stands in for Deepgram's answer, so only cleanup is real; null sends the WAV.</param>
-    private async Task Check(string name, byte[] wav, string? transcript, ExpectedNote note)
+    private async Task Check(string name, byte[] wav, string? transcript, ExpectedNote note, string[] vocabulary)
     {
         var keys = new KeyStore(KeyStore.DefaultDirectory).Load();
         Assert.True(keys is not null, "No API keys stored: run AFKeyboard once and paste them in Settings.");
 
         var providers = new Providers(transcript);
-        var pipeline = new DictationPipeline(new HttpClient(providers), keys, GoldenVocabulary);
+        var pipeline = new DictationPipeline(new HttpClient(providers), keys, vocabulary);
         var result = await pipeline.RunAsync(wav, default);
         for (var tries = 1; providers.RateLimitedFor is { TotalMinutes: <= 1 } wait && tries < 4; tries++) // a per-minute limit is worth waiting out, a daily one isn't
         {
@@ -90,21 +105,21 @@ public sealed class GoldenTests(ITestOutputHelper output)
             result = await pipeline.RunAsync(wav, default);
         }
 
-        var misses = result is { CleanedText: { } cleaned, Failure: null or PipelineFailure.NothingHeard }
-            ? note.Misses(cleaned)
+        var misses = result is { Failure: PipelineFailure.NothingHeard } or { Failure: null, CleanedText: not null }
+            ? note.Misses(result.CleanedText ?? "")
             : [$"no Cleaned Text ({result.Failure?.ToString() ?? "cleanup failed"})"];
         output.WriteLine($"""
             {name}
               Raw Transcript: {result.RawTranscript}
-              Cleaned Text:   {(result.CleanedText == "" ? "(empty: nothing inserted)" : result.CleanedText)}
+              Cleaned Text:   {(result.Failure == PipelineFailure.NothingHeard ? "(empty: nothing inserted)" : result.CleanedText)}
               Latency:        {string.Join(", ", providers.Latencies)}
               {(misses.Count == 0 ? "OK" : "MISS: " + string.Join("; ", misses))}
             """);
         Assert.Empty(misses);
     }
 
-    private static string VoiceFolder([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "testdata", "voice"));
+    private static string TestData(string folder, [CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "testdata", folder));
 
     private sealed class Providers(string? transcript) : DelegatingHandler(Shared)
     {

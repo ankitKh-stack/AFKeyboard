@@ -7,14 +7,11 @@ import java.io.IOException
 
 /** WAV in, Cleaned Text out. Only this package calls Deepgram and Groq. */
 class DictationPipeline(private val http: Http, private val loadKeys: suspend () -> ApiKeys?) {
-    /** Throws on any failure, including when nothing was said. */
+    /** Empty if nothing was said; throws on any failure. */
     suspend fun run(wav: ByteArray): String {
         val keys = checkNotNull(loadKeys()) { "no API keys" }
         val raw = transcribe(wav, keys.deepgram)
-        check(raw.isNotBlank()) { "nothing heard" }
-        val cleaned = cleanUp(raw, keys.groq)
-        check(cleaned.isNotEmpty()) { "nothing left after cleanup" }
-        return cleaned
+        return if (raw.isBlank()) "" else cleanUp(raw, keys.groq)
     }
 
     private suspend fun transcribe(wav: ByteArray, key: String): String = send(

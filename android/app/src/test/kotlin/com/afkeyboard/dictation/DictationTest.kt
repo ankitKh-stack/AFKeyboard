@@ -6,6 +6,8 @@ import android.text.InputType
 import com.afkeyboard.FakeHttp
 import com.afkeyboard.dictation.Look.FAILED
 import com.afkeyboard.dictation.Look.LISTENING
+import com.afkeyboard.dictation.Look.NOTHING_HEARD
+import com.afkeyboard.dictation.Look.NO_SOUND
 import com.afkeyboard.dictation.Look.READY
 import com.afkeyboard.dictation.Look.STARTING
 import com.afkeyboard.dictation.Look.THINKING
@@ -197,11 +199,9 @@ class DictationTest {
             "no connection" to { http.deepgram = { throw IOException("offline") } },
             "wrong Deepgram key" to { http.deepgram = { HttpAnswer(401, "") } },
             "unreadable speech answer" to { http.deepgram = { HttpAnswer(200, "{}") } },
-            "nothing heard" to { http.deepgram = { HttpAnswer(200, transcript(" \n")) } },
             "a null for the cleaned text" to { http.groq = { HttpAnswer(200, """{"choices":[{"message":{"content":null}}]}""") } },
             "cleanup failed" to { http.groq = { HttpAnswer(500, "") } },
             "unreadable cleanup answer" to { http.groq = { HttpAnswer(200, "not json") } },
-            "nothing left after cleanup" to { http.groq = { HttpAnswer(200, cleaned(" \n")) } },
             "no field" to { fieldTakesText = false },
         )
         for ((name, arrange) in failures) phone { phone ->
@@ -228,17 +228,69 @@ class DictationTest {
         assertEquals(5_000.0, (currentTime - released).toDouble(), 100.0)
     }
 
+    /** Everything the microphone gives between press and release peaks at [peak], of 32768. */
+    private fun TestScope.holdWithPeak(phone: Phone, peak: Short) {
+        phone.dictation.press()
+        phone.audio.trySend(shortArrayOf(0, peak, 0))
+        runCurrent()
+        phone.dictation.release()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+    }
+
     @Test
-    fun `a microphone that breaks is a failure and makes no provider call`() = phone { phone ->
+    fun `a muted or blocked microphone shows No sound and makes no provider call`() {
+        for (peak in listOf<Short>(0, 3, -3)) phone { phone ->
+            holdWithPeak(phone, peak)
+
+            assertEquals(Bubble(true, NO_SOUND), phone.bubble)
+            assertEquals(0, phone.http.calls.size)
+            assertEquals(emptyList<String>(), phone.inserted)
+
+            advanceTimeBy(2_001)
+            assertEquals(READY, phone.bubble.look)
+        }
+    }
+
+    @Test
+    fun `the quietest speech measured on the A54 is sent`() {
+        for (peak in listOf<Short>(197, -197)) phone { phone -> // 0.006 of full scale
+            holdWithPeak(phone, peak)
+
+            assertEquals(listOf("The build is failing."), phone.inserted)
+        }
+    }
+
+    @Test
+    fun `an empty Raw Transcript shows Nothing heard, and isn't sent for cleanup`() = phone { phone ->
+        phone.http.deepgram = { HttpAnswer(200, transcript(" \n")) }
+        holdAndSpeak(phone)
+
+        assertEquals(Bubble(true, NOTHING_HEARD), phone.bubble)
+        assertEquals(1, phone.http.calls.size)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `an empty Cleaned Text shows Nothing heard`() = phone { phone ->
+        phone.http.groq = { HttpAnswer(200, cleaned(" \n")) }
+        holdAndSpeak(phone)
+
+        assertEquals(Bubble(true, NOTHING_HEARD), phone.bubble)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `a microphone that won't start shows No sound and makes no provider call`() = phone { phone ->
         phone.dictation.press()
         runCurrent()
         phone.audio.close(IllegalStateException("no microphone"))
         runCurrent()
-        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(NO_SOUND, phone.bubble.look)
 
         phone.dictation.release()
         runCurrent()
-        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(NO_SOUND, phone.bubble.look)
         assertEquals(0, phone.http.calls.size)
     }
 
@@ -257,7 +309,7 @@ class DictationTest {
     private fun TestScope.holdAndSpeakFor(phone: Phone, ms: Long) {
         phone.dictation.press()
         runCurrent()
-        phone.audio.trySend(shortArrayOf(1))
+        phone.audio.trySend(shortArrayOf(300))
         advanceTimeBy(ms)
         phone.dictation.release()
         phone.audio.trySend(ShortArray(LAST_WORD))
@@ -314,7 +366,7 @@ class DictationTest {
         phone.dictation.onField(TEXT, keyboardOpen = false)
         assertTrue(phone.bubble.visible)
 
-        phone.audio.trySend(shortArrayOf(1))
+        phone.audio.trySend(shortArrayOf(300))
         runCurrent()
         assertTrue(phone.bubble.visible)
 

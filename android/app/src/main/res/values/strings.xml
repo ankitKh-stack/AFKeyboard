@@ -4,5 +4,7 @@
     <string name="bubble_ready">Hold to dictate</string>
     <string name="bubble_listening">Listening</string>
     <string name="bubble_thinking">Thinking</string>
+    <string name="bubble_no_sound">No sound, check mic</string>
+    <string name="bubble_nothing_heard">Didn\'t catch that</string>
     <string name="bubble_failed">Dictation failed</string>
 </resources>

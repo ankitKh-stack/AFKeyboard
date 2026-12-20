@@ -39,7 +39,7 @@ class BubbleService : AccessibilityService() {
 
     private val dictation by lazy {
         val keys = ApiKeyStore(this)
-        val pipeline = DictationPipeline(UrlConnectionHttp) { withContext(Dispatchers.IO) { keys.load() } }
+        val pipeline = DictationPipeline(keepingRecordings(this, UrlConnectionHttp)) { withContext(Dispatchers.IO) { keys.load() } }
         Dictation(scope, PhoneMicrophone, pipeline, ::insert, ::show)
     }
 
@@ -79,6 +79,8 @@ class BubbleService : AccessibilityService() {
             Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, "#343a3f")
             Look.LISTENING -> Triple("●", R.string.bubble_listening, "#e54d12") // orange means only this
             Look.THINKING -> Triple("•••", R.string.bubble_thinking, "#343a3f")
+            Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, "#b42318")
+            Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, "#b42318")
             Look.FAILED -> Triple("✕", R.string.bubble_failed, "#b42318")
         }
         view.text = text
@@ -99,9 +101,11 @@ class BubbleService : AccessibilityService() {
     @SuppressLint("ClickableViewAccessibility") // starting it from TalkBack comes with the final bubble (#39)
     private fun bubbleView() = TextView(this).apply {
         gravity = Gravity.CENTER
-        textSize = 22f
+        textSize = 18f
+        minWidth = dp(56)
+        setPadding(dp(16), 0, dp(16), 0)
         setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        background = GradientDrawable().apply { cornerRadius = dp(28).toFloat() } // a circle that widens for a message
         setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> dictation.press()
@@ -113,7 +117,7 @@ class BubbleService : AccessibilityService() {
 
     /** Never focusable, so touching it leaves the keyboard open and the cursor where it was. */
     private fun position() = WindowManager.LayoutParams(
-        dp(56), dp(56), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.WRAP_CONTENT, dp(56), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.END

@@ -16,7 +16,7 @@ object PhoneMicrophone : Microphone {
     private const val CHUNK = SAMPLE_RATE / 50 // 20 ms
     private const val STALLED_MS = 2_000 // first audio takes about half a second
 
-    @SuppressLint("MissingPermission") // without it startRecording throws, which is a failed Dictation
+    @SuppressLint("MissingPermission") // without it startRecording throws, which shows as "No sound"
     override fun listen() = flow {
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,

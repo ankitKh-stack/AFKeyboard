@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
-enum class Look(val active: Boolean) { READY(false), STARTING(true), LISTENING(true), THINKING(true), FAILED(false) }
+enum class Look(val active: Boolean) {
+    READY(false), STARTING(true), LISTENING(true), THINKING(true), NO_SOUND(false), NOTHING_HEARD(false), FAILED(false)
+}
 
 data class Bubble(val visible: Boolean, val look: Look)
 
@@ -39,7 +41,7 @@ class Dictation(
 
     fun press() {
         if (bubble.look.active) return
-        job?.cancel() // the last Dictation's failed state
+        job?.cancel() // the last Dictation's message
         released = false
         samplesLeft = LAST_WORD_SAMPLES
         become(Look.STARTING)
@@ -61,19 +63,34 @@ class Dictation(
     }
 
     private suspend fun run() {
-        val inserted = try {
-            val text = pipeline.run(wav(record()))
-            !onPassword && inserter.insert(text.replace(LINE_BREAKS, " ")) // a line break could act as Enter
+        val result = try {
+            dictate()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            false
+            Look.FAILED
         }
-        if (!inserted) {
-            become(Look.FAILED)
-            delay(FAILED_MS)
+        if (result != Look.READY) {
+            become(result)
+            delay(MESSAGE_MS)
         }
         become(Look.READY)
+    }
+
+    /** READY once the text is inserted, otherwise what went wrong. */
+    private suspend fun dictate(): Look {
+        val audio = try {
+            record()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return Look.NO_SOUND
+        }
+        if (audio.all { chunk -> chunk.all { it in -NO_SIGNAL_PEAK..NO_SIGNAL_PEAK } }) return Look.NO_SOUND
+        val text = pipeline.run(wav(audio))
+        if (text.isEmpty()) return Look.NOTHING_HEARD
+        val inserted = !onPassword && inserter.insert(text.replace(LINE_BREAKS, " ")) // a line break could act as Enter
+        return if (inserted) Look.READY else Look.FAILED
     }
 
     /** Goes on for a moment after release, so the last word isn't cut off. */
@@ -85,7 +102,7 @@ class Dictation(
     }.toList()
 
     private fun become(look: Look) {
-        val visible = fieldTakesText || look.active || look == Look.FAILED && !onPassword
+        val visible = fieldTakesText || look.active || look != Look.READY && !onPassword
         val next = Bubble(visible, look)
         if (next == bubble) return
         bubble = next
@@ -93,7 +110,11 @@ class Dictation(
     }
 
     private companion object {
-        const val FAILED_MS = 2_000L
+        const val MESSAGE_MS = 2_000L
+
+        // About -64 dBFS, a tenth of the quietest speech on the A54. Silence there can be as loud as speech, so this only
+        // catches a muted or blocked microphone; silence is sent, and comes back as an empty transcript.
+        const val NO_SIGNAL_PEAK = 20
 
         // 200 ms. On the A54 audio arrives 38-45 ms after it was spoken, and people let go as the word ends.
         const val LAST_WORD_SAMPLES = SAMPLE_RATE / 5

@@ -13,7 +13,7 @@ The user action that starts and ends a Dictation (for example holding a key or t
 _Avoid_: Hotkey (one kind of Trigger, not the concept)
 
 **Hands-free**:
-A Dictation the user locks on with a double-tap of the Trigger, so they don't have to hold it; a single tap ends it.
+A Dictation the user locks on by tapping the Trigger instead of holding it; a single tap ends it. Each platform sets its own locking tap (a double-tap on Windows, one tap on Android).
 _Avoid_: Toggle mode, lock mode
 
 **Raw Transcript**:

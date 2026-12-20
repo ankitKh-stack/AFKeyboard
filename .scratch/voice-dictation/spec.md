@@ -21,7 +21,7 @@ A personal Windows tray app. Hold Right Alt, speak, release, and Cleaned Text ap
 |---|---|---|
 | `Trigger/` | Keyboard hook + Trigger state machine | No |
 | `Audio/` | Recording, mic level, silence check | No |
-| `Pipeline/` | Audio in → Cleaned Text or a failure out. Deepgram, Groq, the cleanup prompt, the built-in keyterms and their limit, retries | **Only this folder** |
+| `Pipeline/` | Audio in → Cleaned Text or a failure out. Deepgram, Groq, the cleanup prompt, the keyterm limit, retries | **Only this folder** |
 | `Insertion/` | Putting text into the target window, fallbacks | No |
 | UI (tray, pill, settings) | WinForms | No |
 
@@ -61,7 +61,7 @@ Two steps, upload-after (the whole WAV is sent after release, no streaming).
 
 **Step 1: speech-to-text (Deepgram).**
 `POST https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en` plus one `keyterm=` parameter per term. Headers: `Authorization: Token <key>`, `Content-Type: audio/wav`, body = the WAV. Leave out `encoding`/`sample_rate` (they come from the WAV header). Don't use `dictation`, `filler_words` or `multi`. The Raw Transcript is `results.channels[0].alternatives[0].transcript`.
-- **Keyterms:** the user's whole Vocabulary (§8), sent with every Dictation; there's no retrieval step. It costs +$0.0013/min. Until the user saves their own list, it's the 20 built-in terms in `Pipeline/keyterms.txt`, embedded at build.
+- **Keyterms:** the user's whole Vocabulary (§8), sent with every Dictation; there's no retrieval step. It costs +$0.0013/min. Until the user saves a list, none are sent.
 - **Limit:** Deepgram rejects a request with more than 500 tokens of keyterms (a 400), and recommends 20–50 terms. It doesn't publish its tokenizer, so the app counts the worst case: 1 per letter, digit or space, 4 per other character, plus 1 per term. *Measured 2026-12-16: ordinary names cost about half that, so the app stops at roughly 50 single names or 30 full names where Deepgram would take about twice as many.*
 - Cleanup never sees the Vocabulary: correcting names there could turn a correctly heard word into a similar name.
 
@@ -123,7 +123,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 *From [Direct API calls or a shared backend?](issues/09-architecture-direct-or-backend.md) and [What happens when a Dictation goes wrong?](issues/11-failure-behaviour.md).*
 
 - **Settings window:** two fields, the Deepgram key and the Groq key, pasted once. Both are stored encrypted with **DPAPI** (current user) under `%APPDATA%\AFKeyboard`. Never in a config file, the repo or logs. The only other thing the user can change is the Vocabulary (the Trigger key is fixed).
-- **Vocabulary window:** one name or word per line, starting with the built-in terms, any of which can be edited or removed. Blank lines and duplicates (ignoring case) are dropped. A list over the limit (§5) isn't saved, and the window says why. It's stored as plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo, and applies from the next Dictation. If the file is missing, unreadable or over the limit, Dictation uses the built-in terms; if it's unreadable, the window warns before a save replaces it.
+- **Vocabulary window:** one name or word per line, starting empty. Blank lines and duplicates (ignoring case) are dropped. A list over the limit (§5) isn't saved, and the window says why. It's stored as plain text in `%APPDATA%\AFKeyboard\vocabulary.txt`, never in the repo, and applies from the next Dictation. If the file is missing, unreadable or over the limit, Dictation uses an empty list; if it's unreadable, the window warns before a save replaces it.
 - On first run with no keys, open the settings window.
 - **No audio after delivery:** audio stays in memory only. A failed Dictation's audio is kept until the next Dictation is processed or the app exits (for Retry); a stray tap or a recording cancelled with Esc doesn't clear it. The last Cleaned Text is kept the same way (for Copy). Nothing is written to disk.
 

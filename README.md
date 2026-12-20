@@ -45,9 +45,9 @@ Runs the offline xUnit tests. There's no CI, so run them before committing.
 
 ### Vocabulary
 
-If a name or word keeps being mis-heard, add it under **Vocabulary…** in the tray menu, one per line, spelled the way you want it. It applies from the next Dictation. The list starts with 20 built-in terms, which you can edit or remove.
+If a name or word keeps being mis-heard, add it under **Vocabulary…** in the tray menu, one per line, spelled the way you want it. It applies from the next Dictation. The list starts empty.
 
-Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 35 single names or 25 full names on top of the built-in terms.
+Keep it to the 20–50 words that matter most. Deepgram limits the list, so the window refuses one that's too long: expect room for about 50 single names or 30 full names.
 
 ### Golden set
 
@@ -55,7 +55,7 @@ Keep it to the 20–50 words that matter most. Deepgram limits the list, so the 
 dotnet test --filter Golden
 ```
 
-Run this after any change to the cleanup prompt, the built-in keyterms or a provider setting. It uses the built-in keyterms rather than your Vocabulary, your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
+Run this after any change to the cleanup prompt, the golden set's terms or a provider setting. It uses its own list of terms (in `GoldenTests.cs`) rather than your Vocabulary, your stored API keys and the real Deepgram and Groq, so a plain `dotnet test` leaves it out. Each case prints its Raw Transcript, Cleaned Text and latency, with a `MISS` line for anything missing, unwanted or too long.
 
 - Nine text cases go through cleanup only.
 - Your own recordings go through the whole pipeline. They live in `testdata/voice/`, which is gitignored: back it up yourself.
@@ -134,7 +134,7 @@ Run the [manual checklist](docs/manual-checklist.md) on a new build before relyi
 | `GLOSSARY.md` | Domain terms |
 | `AFKeyboard/Trigger/` | Right Alt keyboard hook |
 | `AFKeyboard/Audio/` | Mic recording to 16 kHz mono WAV, in memory; the silence check |
-| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and built-in keyterms (the only code that knows the providers) |
+| `AFKeyboard/Pipeline/` | Deepgram + Groq, the cleanup prompt and the keyterm limit (the only code that knows the providers) |
 | `AFKeyboard/Insertion/` | Pastes Cleaned Text into the target window, or leaves it on the clipboard |
 | `.scratch/voice-dictation/` | Spec, design tickets, golden cleanup cases |
 | `docs/manual-checklist.md` | Hands-on checks for a new build |

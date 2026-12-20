@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">AFKeyboard</string>
+    <string name="accessibility_use">AFKeyboard uses accessibility only to know when you\'re in a text field with the keyboard open, and to put your dictated text at the cursor.</string>
+    <string name="bubble_ready">Hold to dictate</string>
+    <string name="bubble_listening">Listening</string>
+    <string name="bubble_thinking">Thinking</string>
+    <string name="bubble_failed">Dictation failed</string>
 </resources>

@@ -1,9 +1,17 @@
 package com.afkeyboard.ui
 
+import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.afkeyboard.pipeline.ApiKeyChecker
@@ -24,6 +35,15 @@ import com.afkeyboard.settings.ApiKeySettings
 import com.afkeyboard.settings.ApiKeyStore
 
 class MainActivity : ComponentActivity() {
+    private var microphoneOn by mutableStateOf(false)
+    private var accessibilityOn by mutableStateOf(false)
+
+    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        // Once refused for good, Android no longer asks: only its settings page can allow it.
+        if (!allowed && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -36,9 +56,22 @@ class MainActivity : ComponentActivity() {
                         Arrangement.spacedBy(12.dp),
                     ) {
                         ApiKeysSection(keys)
+                        PermissionsSection(
+                            microphoneOn, accessibilityOn,
+                            allowMicrophone = { askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
+                            openAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        )
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        microphoneOn = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        accessibilityOn = getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == packageName }
     }
 }

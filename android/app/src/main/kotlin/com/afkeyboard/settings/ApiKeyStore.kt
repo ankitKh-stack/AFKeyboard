@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,6 +30,8 @@ class ApiKeyStore(directory: File, private val encryptionKey: () -> SecretKey) {
             ApiKeys(deepgram, groq)
         } catch (_: GeneralSecurityException) {
             null // corrupt, or the Keystore key is gone: ask for the keys again
+        } catch (_: ProviderException) {
+            null // Android Keystore itself failed
         }
     }
 

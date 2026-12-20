@@ -1,0 +1,325 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.afkeyboard.dictation
+
+import android.text.InputType
+import com.afkeyboard.FakeHttp
+import com.afkeyboard.dictation.Look.FAILED
+import com.afkeyboard.dictation.Look.LISTENING
+import com.afkeyboard.dictation.Look.READY
+import com.afkeyboard.dictation.Look.STARTING
+import com.afkeyboard.dictation.Look.THINKING
+import com.afkeyboard.pipeline.DictationPipeline
+import com.afkeyboard.pipeline.HttpAnswer
+import com.afkeyboard.settings.ApiKeys
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+private const val TEXT = InputType.TYPE_CLASS_TEXT
+
+/** Whole Dictations, with only the microphone, focused field, clock and providers' HTTP faked. */
+class DictationTest {
+    private inner class Phone(test: TestScope) {
+        val audio = Channel<ShortArray>(Channel.UNLIMITED)
+        var micOpen = false
+        var micOpened = 0
+        val http = FakeHttp().apply {
+            deepgram = { HttpAnswer(200, transcript("um the build is failing")) }
+            groq = { HttpAnswer(200, cleaned("  The build is failing.\n")) }
+        }
+        var keys: ApiKeys? = ApiKeys("dg-key", "gsk-key")
+        var fieldTakesText = true
+        val inserted = mutableListOf<String>()
+        val shown = mutableListOf<Bubble>()
+        val bubble get() = shown.lastOrNull() ?: Bubble(false, READY)
+        val looks get() = shown.map { it.look }.fold(listOf<Look>()) { all, look -> if (all.lastOrNull() == look) all else all + look }
+
+        val dictation = Dictation(
+            test.backgroundScope,
+            {
+                flow {
+                    micOpen = true
+                    micOpened++
+                    try { for (chunk in audio) emit(chunk) } finally { micOpen = false }
+                }
+            },
+            DictationPipeline(http) { keys },
+            { text -> fieldTakesText.also { if (it) inserted += text } },
+            { shown += it },
+        )
+    }
+
+    private fun transcript(text: String) =
+        JSONObject().put("results", JSONObject().put("channels", listOf(mapOf("alternatives" to listOf(mapOf("transcript" to text)))))).toString()
+
+    private fun cleaned(text: String) =
+        JSONObject().put("choices", listOf(mapOf("message" to mapOf("content" to text)))).toString()
+
+    private fun phone(test: suspend TestScope.(Phone) -> Unit) = runTest {
+        val phone = Phone(this)
+        phone.dictation.onField(TEXT, keyboardOpen = true)
+        runCurrent()
+        test(phone)
+    }
+
+    /** Press, first audio after the 450 ms the A54 takes, a second of speech, release, last audio. */
+    private fun TestScope.holdAndSpeak(phone: Phone) {
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(1, -2))
+        runCurrent()
+        advanceTimeBy(1_000)
+        phone.dictation.release()
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+    }
+
+    @Test
+    fun `hold, speak, release inserts the Cleaned Text`() = phone { phone ->
+        holdAndSpeak(phone)
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
+        assertFalse(phone.micOpen)
+    }
+
+    @Test
+    fun `line breaks are inserted as spaces`() = phone { phone ->
+        phone.http.groq = { HttpAnswer(200, cleaned("One.\nTwo.\r\n\r\nThree.")) }
+
+        holdAndSpeak(phone)
+
+        assertEquals(listOf("One. Two. Three."), phone.inserted)
+    }
+
+    @Test
+    fun `the microphone opens on press and Listening shows when the first audio arrives`() = phone { phone ->
+        advanceTimeBy(60_000)
+        assertEquals(0, phone.micOpened)
+
+        phone.dictation.press()
+        advanceTimeBy(450)
+        assertTrue(phone.micOpen)
+        assertEquals(STARTING, phone.bubble.look)
+
+        phone.audio.trySend(shortArrayOf(1))
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+    }
+
+    @Test
+    fun `letting go before the microphone is listening makes no provider call`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(400)
+        phone.dictation.release()
+        phone.audio.trySend(shortArrayOf(1))
+        advanceTimeBy(10_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(LISTENING in phone.looks)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `Deepgram gets everything that was said as a 16 kHz mono 16-bit WAV`() = phone { phone ->
+        holdAndSpeak(phone)
+
+        val request = phone.http.calls[0]
+        assertEquals("https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en", request.url)
+        assertEquals("Token dg-key", request.authorization)
+        assertEquals("audio/wav", request.contentType)
+        val wav = ByteBuffer.wrap(request.body!!).order(ByteOrder.LITTLE_ENDIAN)
+        fun tag() = ByteArray(4).also { wav.get(it) }.decodeToString()
+        assertEquals("RIFF", tag())
+        assertEquals(36 + 6, wav.int)
+        assertEquals("WAVE", tag())
+        assertEquals("fmt ", tag())
+        assertEquals(16, wav.int)
+        assertEquals(listOf<Short>(1, 1), listOf(wav.short, wav.short)) // PCM, mono
+        assertEquals(listOf(16_000, 32_000), listOf(wav.int, wav.int)) // samples and bytes a second
+        assertEquals(listOf<Short>(2, 16), listOf(wav.short, wav.short)) // bytes and bits a sample
+        assertEquals("data", tag())
+        assertEquals(6, wav.int)
+        assertArrayEquals(shortArrayOf(1, -2, 300), ShortArray(3) { wav.short })
+        assertFalse(wav.hasRemaining())
+    }
+
+    @Test
+    fun `Groq gets the transcript with the cleanup prompt file Windows uses`() = phone { phone ->
+        holdAndSpeak(phone)
+
+        assertEquals(2, phone.http.calls.size)
+        val request = phone.http.calls[1]
+        assertEquals("https://api.groq.com/openai/v1/chat/completions", request.url)
+        assertEquals("Bearer gsk-key", request.authorization)
+        assertEquals("application/json; charset=utf-8", request.contentType)
+        val json = JSONObject(request.body!!.decodeToString())
+        assertEquals(setOf("model", "temperature", "reasoning_effort", "messages"), json.keys().asSequence().toSet())
+        assertEquals("openai/gpt-oss-120b", json.getString("model"))
+        assertEquals(0, json.getInt("temperature"))
+        assertEquals("low", json.getString("reasoning_effort"))
+        val messages = json.getJSONArray("messages")
+        assertEquals(2, messages.length())
+        assertEquals("system", messages.getJSONObject(0).getString("role"))
+        assertEquals(File("../../AFKeyboard/Pipeline/cleanup-prompt.txt").readText(), messages.getJSONObject(0).getString("content"))
+        assertEquals("user", messages.getJSONObject(1).getString("role"))
+        assertEquals("<transcript>um the build is failing</transcript>", messages.getJSONObject(1).getString("content"))
+    }
+
+    @Test
+    fun `any failure inserts nothing and shows as failed`() {
+        val failures = mapOf<String, Phone.() -> Unit>(
+            "no keys" to { keys = null },
+            "no connection" to { http.deepgram = { throw IOException("offline") } },
+            "wrong Deepgram key" to { http.deepgram = { HttpAnswer(401, "") } },
+            "unreadable speech answer" to { http.deepgram = { HttpAnswer(200, "{}") } },
+            "nothing heard" to { http.deepgram = { HttpAnswer(200, transcript(" \n")) } },
+            "a null for the cleaned text" to { http.groq = { HttpAnswer(200, """{"choices":[{"message":{"content":null}}]}""") } },
+            "cleanup failed" to { http.groq = { HttpAnswer(500, "") } },
+            "unreadable cleanup answer" to { http.groq = { HttpAnswer(200, "not json") } },
+            "nothing left after cleanup" to { http.groq = { HttpAnswer(200, cleaned(" \n")) } },
+            "no field" to { fieldTakesText = false },
+        )
+        for ((name, arrange) in failures) phone { phone ->
+            phone.arrange()
+            holdAndSpeak(phone)
+
+            assertEquals(name, emptyList<String>(), phone.inserted)
+            assertEquals(name, FAILED, phone.bubble.look)
+
+            advanceTimeBy(2_001)
+            assertEquals(name, READY, phone.bubble.look)
+        }
+    }
+
+    @Test
+    fun `a provider that doesn't answer within 5 s is a failure`() = phone { phone ->
+        phone.http.deepgram = { awaitCancellation() }
+        holdAndSpeak(phone)
+        val released = currentTime
+
+        while (phone.bubble.look == THINKING) delay(100)
+
+        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(5_000.0, (currentTime - released).toDouble(), 100.0)
+    }
+
+    @Test
+    fun `a microphone that breaks is a failure and makes no provider call`() = phone { phone ->
+        phone.dictation.press()
+        runCurrent()
+        phone.audio.close(IllegalStateException("no microphone"))
+        runCurrent()
+        assertEquals(FAILED, phone.bubble.look)
+
+        phone.dictation.release()
+        runCurrent()
+        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(0, phone.http.calls.size)
+    }
+
+    @Test
+    fun `a press right after a failure starts a new Dictation that the old message can't end`() = phone { phone ->
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+        phone.http.deepgram = { HttpAnswer(200, transcript("um the build is failing")) }
+
+        holdAndSpeakFor(phone, 5_000)
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf(FAILED, STARTING, LISTENING, THINKING, READY), phone.looks.takeLast(5))
+    }
+
+    private fun TestScope.holdAndSpeakFor(phone: Phone, ms: Long) {
+        phone.dictation.press()
+        runCurrent()
+        phone.audio.trySend(shortArrayOf(1))
+        advanceTimeBy(ms)
+        phone.dictation.release()
+        phone.audio.trySend(shortArrayOf(1))
+        runCurrent()
+    }
+
+    @Test
+    fun `a press while thinking is ignored`() = phone { phone ->
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        holdAndSpeak(phone)
+
+        phone.dictation.press()
+        phone.dictation.release()
+        advanceTimeBy(1_001)
+
+        assertEquals(1, phone.micOpened)
+        assertEquals(listOf("The build is failing."), phone.inserted)
+    }
+
+    @Test
+    fun `the bubble shows only while the keyboard is open in a text field`() = phone { phone ->
+        fun visible(inputType: Int, keyboardOpen: Boolean = true): Boolean {
+            phone.dictation.onField(inputType, keyboardOpen)
+            return phone.bubble.visible
+        }
+
+        assertTrue(visible(TEXT))
+        assertFalse(visible(TEXT, keyboardOpen = false))
+        assertTrue(visible(TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+        assertFalse(visible(InputType.TYPE_NULL))
+        assertFalse(visible(InputType.TYPE_CLASS_NUMBER))
+        assertFalse(visible(InputType.TYPE_CLASS_PHONE))
+    }
+
+    @Test
+    fun `the bubble never shows on a password field`() = phone { phone ->
+        for (password in listOf(
+            TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+        )) {
+            phone.dictation.onField(TEXT, keyboardOpen = true)
+            phone.dictation.onField(password, keyboardOpen = true)
+            assertFalse(phone.bubble.visible)
+        }
+    }
+
+    @Test
+    fun `the bubble stays until an active Dictation ends, then goes with the keyboard`() = phone { phone ->
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        phone.dictation.press()
+        phone.dictation.onField(TEXT, keyboardOpen = false)
+        assertTrue(phone.bubble.visible)
+
+        phone.audio.trySend(shortArrayOf(1))
+        runCurrent()
+        assertTrue(phone.bubble.visible)
+
+        phone.dictation.release()
+        phone.audio.trySend(shortArrayOf(1))
+        runCurrent()
+        assertEquals(Bubble(true, THINKING), phone.bubble)
+
+        advanceTimeBy(1_001)
+        assertFalse(phone.bubble.visible)
+    }
+}

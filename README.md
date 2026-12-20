@@ -146,7 +146,7 @@ To run the offline tests, which need no phone or keys:
 .\gradlew testDebugUnitTest
 ```
 
-Open AFKeyboard on the phone and enter your Deepgram and Groq keys.
+Open AFKeyboard on the phone, enter your Deepgram and Groq keys, allow the microphone and turn AFKeyboard on in Accessibility settings. A bubble then appears beside the keyboard in text fields (never password fields): hold it, speak and let go.
 
 ### Website
 

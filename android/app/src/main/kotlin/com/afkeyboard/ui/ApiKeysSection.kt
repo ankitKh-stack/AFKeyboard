@@ -22,9 +22,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.afkeyboard.pipeline.ApiKeyCheckResult
 import com.afkeyboard.pipeline.KeyCheckStatus
 import com.afkeyboard.settings.ApiKeySettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.io.IOException
-import java.security.GeneralSecurityException
 
 @Composable
 fun ApiKeysSection(settings: ApiKeySettings) {
@@ -58,9 +57,9 @@ fun ApiKeysSection(settings: ApiKeySettings) {
                 result = checked
                 if (checked == ApiKeyCheckResult(KeyCheckStatus.ACCEPTED, KeyCheckStatus.ACCEPTED)) "Your keys are saved."
                 else "Not saved. Both keys have to be accepted first."
-            } catch (_: IOException) {
-                "Couldn't save the keys on this phone."
-            } catch (_: GeneralSecurityException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { // storage or Android Keystore
                 "Couldn't save the keys on this phone."
             }
             checking = false

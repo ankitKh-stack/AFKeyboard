@@ -27,6 +27,7 @@ class Dictation(
     private var fieldTakesText = false
     private var onPassword = false
     private var released = false
+    private var samplesLeft = 0
     private var job: Job? = null
 
     /** [inputType] is the [InputType] of the field with the cursor, or TYPE_NULL if there is none. */
@@ -40,6 +41,7 @@ class Dictation(
         if (bubble.look.active) return
         job?.cancel() // the last Dictation's failed state
         released = false
+        samplesLeft = LAST_WORD_SAMPLES
         become(Look.STARTING)
         job = scope.launch { run() }
     }
@@ -74,11 +76,12 @@ class Dictation(
         become(Look.READY)
     }
 
-    /** Ends with the first audio to arrive after release, so the last word isn't cut off. */
+    /** Goes on for a moment after release, so the last word isn't cut off. */
     private suspend fun record(): List<ShortArray> = microphone.listen().transformWhile {
         if (bubble.look == Look.STARTING) become(Look.LISTENING)
         emit(it)
-        !released
+        if (released) samplesLeft -= it.size
+        samplesLeft > 0
     }.toList()
 
     private fun become(look: Look) {
@@ -91,6 +94,9 @@ class Dictation(
 
     private companion object {
         const val FAILED_MS = 2_000L
+
+        // 200 ms. On the A54 audio arrives 38-45 ms after it was spoken, and people let go as the word ends.
+        const val LAST_WORD_SAMPLES = SAMPLE_RATE / 5
         val LINE_BREAKS = Regex("[\\r\\n]+")
 
         fun isPassword(inputType: Int) = inputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION) in setOf(

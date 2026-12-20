@@ -33,6 +33,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** 200 ms of audio: it reaches the app late, so this much after release is still the last word. */
+private const val LAST_WORD = 3_200
 private const val TEXT = InputType.TYPE_CLASS_TEXT
 
 /** Whole Dictations, with only the microphone, focused field, clock and providers' HTTP faked. */
@@ -80,7 +82,7 @@ class DictationTest {
         test(phone)
     }
 
-    /** Press, first audio after the 450 ms the A54 takes, a second of speech, release, last audio. */
+    /** Press, first audio after the 450 ms the A54 takes, a second of speech, release, last word. */
     private fun TestScope.holdAndSpeak(phone: Phone) {
         phone.dictation.press()
         advanceTimeBy(450)
@@ -89,6 +91,8 @@ class DictationTest {
         advanceTimeBy(1_000)
         phone.dictation.release()
         phone.audio.trySend(shortArrayOf(300))
+        phone.audio.trySend(ShortArray(LAST_WORD - 1))
+        phone.audio.trySend(shortArrayOf(9)) // too late to be part of it
         runCurrent()
     }
 
@@ -151,7 +155,7 @@ class DictationTest {
         val wav = ByteBuffer.wrap(request.body!!).order(ByteOrder.LITTLE_ENDIAN)
         fun tag() = ByteArray(4).also { wav.get(it) }.decodeToString()
         assertEquals("RIFF", tag())
-        assertEquals(36 + 6, wav.int)
+        assertEquals(36 + 2 * (2 + LAST_WORD), wav.int)
         assertEquals("WAVE", tag())
         assertEquals("fmt ", tag())
         assertEquals(16, wav.int)
@@ -159,9 +163,9 @@ class DictationTest {
         assertEquals(listOf(16_000, 32_000), listOf(wav.int, wav.int)) // samples and bytes a second
         assertEquals(listOf<Short>(2, 16), listOf(wav.short, wav.short)) // bytes and bits a sample
         assertEquals("data", tag())
-        assertEquals(6, wav.int)
+        assertEquals(2 * (2 + LAST_WORD), wav.int)
         assertArrayEquals(shortArrayOf(1, -2, 300), ShortArray(3) { wav.short })
-        assertFalse(wav.hasRemaining())
+        assertArrayEquals(ShortArray(LAST_WORD - 1), ShortArray(wav.remaining() / 2) { wav.short })
     }
 
     @Test
@@ -256,7 +260,7 @@ class DictationTest {
         phone.audio.trySend(shortArrayOf(1))
         advanceTimeBy(ms)
         phone.dictation.release()
-        phone.audio.trySend(shortArrayOf(1))
+        phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
     }
 
@@ -315,7 +319,7 @@ class DictationTest {
         assertTrue(phone.bubble.visible)
 
         phone.dictation.release()
-        phone.audio.trySend(shortArrayOf(1))
+        phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
         assertEquals(Bubble(true, THINKING), phone.bubble)
 

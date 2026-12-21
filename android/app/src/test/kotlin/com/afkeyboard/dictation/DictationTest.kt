@@ -68,6 +68,7 @@ class DictationTest {
             DictationPipeline(http) { keys },
             { text -> fieldTakesText.also { if (it) inserted += text } },
             { shown += it },
+            now = { test.currentTime },
         )
     }
 
@@ -233,6 +234,7 @@ class DictationTest {
         phone.dictation.press()
         phone.audio.trySend(shortArrayOf(0, peak, 0))
         runCurrent()
+        advanceTimeBy(300)
         phone.dictation.release()
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
@@ -370,6 +372,7 @@ class DictationTest {
         runCurrent()
         assertTrue(phone.bubble.visible)
 
+        advanceTimeBy(300)
         phone.dictation.release()
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
@@ -403,5 +406,245 @@ class DictationTest {
 
         assertEquals(FAILED, phone.bubble.look)
         assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `letting go before 300 ms locks Hands-free and the next tap finishes`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(299)
+        phone.dictation.release()
+        advanceTimeBy(151) // 450 ms after press: first audio arrives while already released
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        assertEquals(LISTENING, phone.bubble.look)
+        assertTrue(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+
+        advanceTimeBy(5_000)
+        phone.dictation.press()
+        phone.dictation.release()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
+        assertFalse(phone.micOpen)
+    }
+
+    @Test
+    fun `letting go at 300 ms while still starting discards without locking Hands-free`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(300)
+        phone.dictation.release()
+        phone.audio.trySend(shortArrayOf(300))
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+    }
+
+    @Test
+    fun `tapping again while Hands-free is still starting discards cleanly`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.dictation.release()
+        advanceTimeBy(100)
+        phone.dictation.press()
+        phone.dictation.release()
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+    }
+
+    @Test
+    fun `cancelling while holding discards the recording and releasing afterwards does nothing`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        advanceTimeBy(1_000)
+
+        phone.dictation.cancel()
+        phone.dictation.release()
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `cancelling while in Hands-free discards the recording`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.dictation.release()
+        advanceTimeBy(350)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        phone.dictation.cancel()
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `cancelling while thinking inserts nothing`() = phone { phone ->
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        holdAndSpeak(phone)
+        assertEquals(THINKING, phone.bubble.look)
+
+        phone.dictation.cancel()
+        advanceTimeBy(2_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `moving past the drag distance within 300 ms drags and discards the recording`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(150)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        assertFalse(phone.dictation.move(24f)) // at the threshold, not past it
+        assertEquals(LISTENING, phone.bubble.look)
+
+        advanceTimeBy(149) // 299 ms since press
+        assertTrue(phone.dictation.move(25f))
+        runCurrent()
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+
+        advanceTimeBy(500)
+        assertTrue(phone.dictation.move(100f)) // stays dragging past 300 ms until release
+        phone.dictation.release()
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertEquals(0, phone.http.calls.size)
+        assertEquals(emptyList<String>(), phone.inserted)
+    }
+
+    @Test
+    fun `moving past the drag distance at or after 300 ms does not drag`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(300)
+        assertFalse(phone.dictation.move(100f))
+        advanceTimeBy(150)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        assertFalse(phone.dictation.move(200f))
+        assertEquals(LISTENING, phone.bubble.look)
+
+        phone.dictation.release()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+    }
+
+    @Test
+    fun `recording stops and is processed 2 minutes after listening began, with a 10-second countdown`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.dictation.release() // Hands-free
+        advanceTimeBy(350) // 450 ms after press: listening begins here
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        advanceTimeBy(109_999)
+        runCurrent()
+        assertEquals(Bubble(true, LISTENING, countdown = null), phone.bubble)
+
+        advanceTimeBy(1) // 110 s after listening began
+        runCurrent()
+        assertEquals(Bubble(true, LISTENING, countdown = 10), phone.bubble)
+
+        for (second in 9 downTo 1) {
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(Bubble(true, LISTENING, countdown = second), phone.bubble)
+        }
+
+        advanceTimeBy(999)
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+        assertEquals(0, phone.http.calls.size)
+
+        advanceTimeBy(1) // 120 s after listening began
+        runCurrent()
+        assertFalse(phone.micOpen)
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(Bubble(true, READY, countdown = null), phone.bubble)
+    }
+
+    @Test
+    fun `a held Trigger also stops and processes at 2 minutes`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        advanceTimeBy(120_000)
+        runCurrent()
+        assertFalse(phone.micOpen)
+        assertEquals(listOf("The build is failing."), phone.inserted)
+
+        phone.dictation.release()
+        runCurrent()
+        assertEquals(2, phone.http.calls.size)
+    }
+
+    @Test
+    fun `an interruption while listening processes what was said so far`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        phone.dictation.interrupt()
+        runCurrent()
+
+        assertFalse(phone.micOpen)
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
+
+        phone.dictation.release()
+        runCurrent()
+        assertEquals(2, phone.http.calls.size)
+    }
+
+    @Test
+    fun `an interruption before listening begins discards cleanly`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(200)
+
+        phone.dictation.interrupt()
+        runCurrent()
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+    }
+
+    @Test
+    fun `an interruption while thinking does not cancel processing`() = phone { phone ->
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        holdAndSpeak(phone)
+
+        phone.dictation.interrupt()
+        advanceTimeBy(1_001)
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
     }
 }

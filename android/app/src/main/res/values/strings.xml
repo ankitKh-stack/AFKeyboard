@@ -7,4 +7,5 @@
     <string name="bubble_no_sound">No sound, check mic</string>
     <string name="bubble_nothing_heard">Didn\'t catch that</string>
     <string name="bubble_failed">Dictation failed</string>
+    <string name="bubble_cancel">Cancel</string>
 </resources>

@@ -3,19 +3,32 @@ package com.afkeyboard.bubble
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.afkeyboard.R
 import com.afkeyboard.dictation.Bubble
@@ -29,18 +42,47 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 
 /** Floats the bubble beside the keyboard, and gives [Dictation] the phone's microphone and text field. */
 class BubbleService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
-    private val view by lazy { bubbleView() }
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
+    private val bubbleView by lazy { makeBubbleView() }
+    private val cancelView by lazy { makeCancelView() }
+    private val container by lazy { makeContainer() }
+    private val layoutParams by lazy { makeLayoutParams() }
+
     private var attached = false
+    private var lastLook = Look.READY
+    private var bubbleX = 0
+    private var bubbleY = 0
+    private var cancelOnLeft = true
+    private var overCancel = false
+    private var receiversRegistered = false
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) dictation.interrupt()
+        }
+    }
+
+    private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            if (configs.any { it.isClientSilenced }) dictation.interrupt()
+        }
+    }
 
     private val dictation by lazy {
         val keys = ApiKeyStore(this)
         val pipeline = DictationPipeline(keepingRecordings(this, UrlConnectionHttp)) { withContext(Dispatchers.IO) { keys.load() } }
-        Dictation(scope, PhoneMicrophone, pipeline, ::insert, ::show)
+        Dictation(
+            scope, PhoneMicrophone, pipeline, ::insert, ::show,
+            now = SystemClock::elapsedRealtime,
+            dragDistance = ViewConfiguration.get(this).scaledTouchSlop.toFloat(),
+        )
     }
 
     override fun onCreateInputMethod() = object : InputMethod(this) {
@@ -49,13 +91,33 @@ class BubbleService : AccessibilityService() {
         override fun onFinishInput() { mainExecutor.execute(::updateField) }
     }
 
-    override fun onServiceConnected() = updateField()
+    override fun onServiceConnected() {
+        loadPosition()
+        if (!receiversRegistered) {
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+            audioManager.registerAudioRecordingCallback(recordingCallback, Handler(Looper.getMainLooper()))
+            receiversRegistered = true
+        }
+        updateField()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) = updateField() // only ever "windows changed"
     override fun onInterrupt() {}
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        clampPosition()
+        if (attached) applyLayout()
+    }
+
     override fun onDestroy() {
+        if (receiversRegistered) {
+            unregisterReceiver(screenOffReceiver)
+            audioManager.unregisterAudioRecordingCallback(recordingCallback)
+            receiversRegistered = false
+        }
         scope.cancel()
-        if (attached) windowManager.removeView(view)
+        if (attached) windowManager.removeView(container)
         attached = false
         super.onDestroy()
     }
@@ -77,20 +139,40 @@ class BubbleService : AccessibilityService() {
     private fun show(bubble: Bubble) {
         val (text, description, color) = when (bubble.look) {
             Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, "#343a3f")
-            Look.LISTENING -> Triple("●", R.string.bubble_listening, "#e54d12") // orange means only this
+            Look.LISTENING -> Triple(bubble.countdown?.toString() ?: "●", R.string.bubble_listening, "#e54d12") // orange means only this
             Look.THINKING -> Triple("•••", R.string.bubble_thinking, "#343a3f")
             Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, "#b42318")
             Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, "#b42318")
             Look.FAILED -> Triple("✕", R.string.bubble_failed, "#b42318")
         }
-        view.text = text
-        view.contentDescription = getString(description)
-        (view.background as GradientDrawable).setColor(Color.parseColor(color))
-        if (bubble.look == Look.LISTENING) vibrate()
+        bubbleView.text = text
+        bubbleView.contentDescription = getString(description)
+        (bubbleView.background as GradientDrawable).setColor(Color.parseColor(color))
 
-        if (bubble.visible == attached) return
-        if (bubble.visible) windowManager.addView(view, position()) else windowManager.removeView(view)
-        attached = bubble.visible
+        val showCancel = bubble.look.active
+        cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
+        if (!showCancel && overCancel) {
+            overCancel = false
+            updateCancelAppearance()
+        }
+
+        if (bubble.look == Look.LISTENING && lastLook != Look.LISTENING) vibrate()
+        lastLook = bubble.look
+
+        if (bubble.visible) {
+            clampPosition()
+            arrangeChildren()
+            updateLayoutParams()
+            if (!attached) {
+                windowManager.addView(container, layoutParams)
+                attached = true
+            } else {
+                windowManager.updateViewLayout(container, layoutParams)
+            }
+        } else if (attached) {
+            windowManager.removeView(container)
+            attached = false
+        }
     }
 
     private fun vibrate() = getSystemService(Vibrator::class.java).vibrate(
@@ -98,32 +180,172 @@ class BubbleService : AccessibilityService() {
         VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY), // the default, touch, is dropped from the background
     )
 
+    private fun makeContainer() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private fun makeCancelView() = TextView(this).apply {
+        text = "✕"
+        contentDescription = getString(R.string.bubble_cancel)
+        gravity = Gravity.CENTER
+        textSize = 16f
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(CANCEL_SIZE_DP / 2).toFloat()
+            setColor(Color.parseColor(COLOR_NEUTRAL))
+        }
+        visibility = View.GONE
+        setOnClickListener { dictation.cancel() }
+    }
+
     @SuppressLint("ClickableViewAccessibility") // starting it from TalkBack comes with the final bubble (#39)
-    private fun bubbleView() = TextView(this).apply {
+    private fun makeBubbleView() = TextView(this).apply {
         gravity = Gravity.CENTER
         textSize = 18f
-        minWidth = dp(56)
+        minWidth = dp(BUBBLE_SIZE_DP)
         setPadding(dp(16), 0, dp(16), 0)
         setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { cornerRadius = dp(28).toFloat() } // a circle that widens for a message
+        background = GradientDrawable().apply { cornerRadius = dp(BUBBLE_SIZE_DP / 2).toFloat() } // a circle that widens for a message
+        var downRawX = 0f
+        var downRawY = 0f
+        var dragStartX = 0
+        var dragStartY = 0
+        var dragging = false
         setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> dictation.press()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dictation.release()
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    dragStartX = bubbleX
+                    dragStartY = bubbleY
+                    dragging = false
+                    overCancel = false
+                    dictation.press()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (dictation.move(hypot(dx, dy))) {
+                        dragging = true
+                        bubbleX = (dragStartX + dx).toInt()
+                        bubbleY = (dragStartY + dy).toInt()
+                        clampPosition()
+                        applyLayout()
+                    } else if (cancelView.visibility == View.VISIBLE) {
+                        val hit = isOverCancel(event.rawX, event.rawY)
+                        if (hit != overCancel) {
+                            overCancel = hit
+                            updateCancelAppearance()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        savePosition()
+                        dictation.release()
+                    } else if (overCancel && cancelView.visibility == View.VISIBLE) {
+                        overCancel = false
+                        updateCancelAppearance()
+                        dictation.cancel()
+                    } else {
+                        dictation.release()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) savePosition()
+                    overCancel = false
+                    updateCancelAppearance()
+                    dictation.release()
+                }
             }
             true
         }
     }
 
+    private fun isOverCancel(rawX: Float, rawY: Float): Boolean {
+        val loc = IntArray(2)
+        cancelView.getLocationOnScreen(loc)
+        val slop = dp(8)
+        return rawX >= loc[0] - slop && rawX <= loc[0] + cancelView.width + slop &&
+            rawY >= loc[1] - slop && rawY <= loc[1] + cancelView.height + slop
+    }
+
+    private fun updateCancelAppearance() {
+        val color = if (overCancel) COLOR_CANCEL_ACTIVE else COLOR_NEUTRAL
+        (cancelView.background as GradientDrawable).setColor(Color.parseColor(color))
+    }
+
+    private fun arrangeChildren() {
+        val screenWidth = windowManager.currentWindowMetrics.bounds.width()
+        val wantLeft = bubbleX + dp(BUBBLE_SIZE_DP / 2) >= screenWidth / 2
+        if (container.childCount == 2 && wantLeft == cancelOnLeft) return
+        cancelOnLeft = wantLeft
+        container.removeAllViews()
+        val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
+        val cancelLp = LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)).apply {
+            if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
+        }
+        if (cancelOnLeft) {
+            container.addView(cancelView, cancelLp)
+            container.addView(bubbleView, bubbleLp)
+        } else {
+            container.addView(bubbleView, bubbleLp)
+            container.addView(cancelView, cancelLp)
+        }
+    }
+
     /** Never focusable, so touching it leaves the keyboard open and the cursor where it was. */
-    private fun position() = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT, dp(56), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    private fun makeLayoutParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
     ).apply {
-        gravity = Gravity.TOP or Gravity.END
-        x = dp(8)
-        y = windowManager.currentWindowMetrics.bounds.height() / 3
+        gravity = Gravity.TOP or Gravity.START
+    }
+
+    private fun loadPosition() {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val defaultX = bounds.width() - dp(BUBBLE_SIZE_DP) - dp(8)
+        val defaultY = bounds.height() / 3
+        bubbleX = prefs.getInt(KEY_X, defaultX)
+        bubbleY = prefs.getInt(KEY_Y, defaultY)
+        clampPosition()
+    }
+
+    private fun savePosition() {
+        prefs.edit().putInt(KEY_X, bubbleX).putInt(KEY_Y, bubbleY).apply()
+    }
+
+    private fun clampPosition() {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val size = dp(BUBBLE_SIZE_DP)
+        bubbleX = bubbleX.coerceIn(0, (bounds.width() - size).coerceAtLeast(0))
+        bubbleY = bubbleY.coerceIn(0, (bounds.height() - size).coerceAtLeast(0))
+    }
+
+    private fun updateLayoutParams() {
+        val cancelOffset = if (cancelView.visibility == View.VISIBLE && cancelOnLeft) dp(CANCEL_SIZE_DP + CANCEL_GAP_DP) else 0
+        layoutParams.x = (bubbleX - cancelOffset).coerceAtLeast(0)
+        layoutParams.y = bubbleY
+    }
+
+    private fun applyLayout() {
+        arrangeChildren()
+        updateLayoutParams()
+        if (attached) windowManager.updateViewLayout(container, layoutParams)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val PREFS_NAME = "bubble_position"
+        const val KEY_X = "x"
+        const val KEY_Y = "y"
+        const val BUBBLE_SIZE_DP = 56
+        const val CANCEL_SIZE_DP = 44
+        const val CANCEL_GAP_DP = 8
+        const val COLOR_NEUTRAL = "#343a3f"
+        const val COLOR_CANCEL_ACTIVE = "#b42318"
+    }
 }

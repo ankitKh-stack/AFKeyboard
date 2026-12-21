@@ -4,13 +4,16 @@ package com.afkeyboard.dictation
 
 import android.text.InputType
 import com.afkeyboard.FakeHttp
+import com.afkeyboard.dictation.Look.BAD_API_KEY
 import com.afkeyboard.dictation.Look.COPIED
 import com.afkeyboard.dictation.Look.COPIED_FIELD_CHANGED
-import com.afkeyboard.dictation.Look.FAILED
 import com.afkeyboard.dictation.Look.LISTENING
+import com.afkeyboard.dictation.Look.NOT_CLEANED
 import com.afkeyboard.dictation.Look.NOTHING_HEARD
+import com.afkeyboard.dictation.Look.NO_CONNECTION
 import com.afkeyboard.dictation.Look.NO_SOUND
 import com.afkeyboard.dictation.Look.READY
+import com.afkeyboard.dictation.Look.SERVICE_ERROR
 import com.afkeyboard.dictation.Look.STARTING
 import com.afkeyboard.dictation.Look.THINKING
 import com.afkeyboard.pipeline.DictationPipeline
@@ -57,6 +60,7 @@ class DictationTest {
         val inserted = mutableListOf<String>()
         val copied = mutableListOf<String>()
         val shown = mutableListOf<Bubble>()
+        var recovery = RecoveryState()
         val bubble get() = shown.lastOrNull() ?: Bubble(false, READY)
         val looks get() = shown.map { it.look }.fold(listOf<Look>()) { all, look -> if (all.lastOrNull() == look) all else all + look }
 
@@ -74,6 +78,7 @@ class DictationTest {
             { copied += it },
             { shown += it },
             now = { test.currentTime },
+            onRecovery = { recovery = it },
         )
     }
 
@@ -199,38 +204,99 @@ class DictationTest {
     }
 
     @Test
-    fun `any failure inserts nothing and shows as failed`() {
-        val failures = mapOf<String, Phone.() -> Unit>(
-            "no keys" to { keys = null },
-            "no connection" to { http.deepgram = { throw IOException("offline") } },
-            "wrong Deepgram key" to { http.deepgram = { HttpAnswer(401, "") } },
-            "unreadable speech answer" to { http.deepgram = { HttpAnswer(200, "{}") } },
-            "a null for the cleaned text" to { http.groq = { HttpAnswer(200, """{"choices":[{"message":{"content":null}}]}""") } },
-            "cleanup failed" to { http.groq = { HttpAnswer(500, "") } },
-            "unreadable cleanup answer" to { http.groq = { HttpAnswer(200, "not json") } },
+    fun `speech-to-text failures show the same short reason as Windows and insert nothing`() {
+        val cases = listOf<Triple<String, Look, Phone.() -> Unit>>(
+            Triple("no keys", BAD_API_KEY) { keys = null },
+            Triple("wrong Deepgram key (401)", BAD_API_KEY) { http.deepgram = { HttpAnswer(401, "") } },
+            Triple("no connection", NO_CONNECTION) { http.deepgram = { throw IOException("offline") } },
+            Triple("Deepgram 500", SERVICE_ERROR) { http.deepgram = { HttpAnswer(500, "") } },
+            Triple("Deepgram 503", SERVICE_ERROR) { http.deepgram = { HttpAnswer(503, "") } },
+            Triple("Deepgram 429", SERVICE_ERROR) { http.deepgram = { HttpAnswer(429, "") } },
+            Triple("Deepgram 403", SERVICE_ERROR) { http.deepgram = { HttpAnswer(403, "") } },
+            Triple("unreadable speech JSON", SERVICE_ERROR) { http.deepgram = { HttpAnswer(200, "not json") } },
+            Triple("missing transcript field", SERVICE_ERROR) { http.deepgram = { HttpAnswer(200, "{}") } },
         )
-        for ((name, arrange) in failures) phone { phone ->
+        for ((name, expected, arrange) in cases) phone { phone ->
             phone.arrange()
             holdAndSpeak(phone)
 
             assertEquals(name, emptyList<String>(), phone.inserted)
-            assertEquals(name, FAILED, phone.bubble.look)
+            assertEquals(name, expected, phone.bubble.look)
 
-            advanceTimeBy(2_001)
+            advanceTimeBy(5_001)
             assertEquals(name, READY, phone.bubble.look)
         }
     }
 
     @Test
-    fun `a provider that doesn't answer within 5 s is a failure`() = phone { phone ->
+    fun `a provider that doesn't answer within 5 s fails with No connection and is not retried`() = phone { phone ->
         phone.http.deepgram = { awaitCancellation() }
         holdAndSpeak(phone)
         val released = currentTime
 
         while (phone.bubble.look == THINKING) delay(100)
 
-        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(NO_CONNECTION, phone.bubble.look)
+        assertEquals(1, phone.http.calls.size)
         assertEquals(5_000.0, (currentTime - released).toDouble(), 100.0)
+    }
+
+    @Test
+    fun `a connection error, 5xx, or 429 is retried once and the Dictation carries on`() {
+        val transient: List<Pair<String, () -> HttpAnswer>> = listOf(
+            "connection error" to { throw IOException("reset") },
+            "500" to { HttpAnswer(500, "err") },
+            "503" to { HttpAnswer(503, "err") },
+            "429" to { HttpAnswer(429, "err") },
+        )
+        for ((name, failOnce) in transient) phone { phone ->
+            var dgTries = 0
+            var groqTries = 0
+            phone.http.deepgram = {
+                if (dgTries++ == 0) failOnce() else HttpAnswer(200, transcript("um the build is failing"))
+            }
+            phone.http.groq = {
+                if (groqTries++ == 0) failOnce() else HttpAnswer(200, cleaned("The build is failing."))
+            }
+
+            holdAndSpeak(phone)
+
+            assertEquals(name, listOf("The build is failing."), phone.inserted)
+            assertEquals(name, 2, dgTries)
+            assertEquals(name, 2, groqTries)
+        }
+    }
+
+    @Test
+    fun `a 401 is not retried`() = phone { phone ->
+        phone.http.deepgram = { HttpAnswer(401, "") }
+        holdAndSpeak(phone)
+
+        assertEquals(BAD_API_KEY, phone.bubble.look)
+        assertEquals(1, phone.http.calls.size)
+    }
+
+    @Test
+    fun `if only cleanup fails, the Raw Transcript is inserted and the bubble says Not cleaned`() {
+        val cleanupFailures = mapOf<String, Phone.() -> Unit>(
+            "no connection" to { http.groq = { throw IOException("offline") } },
+            "401" to { http.groq = { HttpAnswer(401, "") } },
+            "500" to { http.groq = { HttpAnswer(500, "") } },
+            "null content" to { http.groq = { HttpAnswer(200, """{"choices":[{"message":{"content":null}}]}""") } },
+            "unreadable cleanup answer" to { http.groq = { HttpAnswer(200, "not json") } },
+        )
+        for ((name, arrange) in cleanupFailures) phone { phone ->
+            phone.arrange()
+            holdAndSpeak(phone)
+
+            assertEquals(name, listOf("um the build is failing"), phone.inserted)
+            assertEquals(name, NOT_CLEANED, phone.bubble.look)
+            assertFalse(name, phone.recovery.canRetry)
+            assertTrue(name, phone.recovery.canCopy)
+
+            advanceTimeBy(2_001)
+            assertEquals(name, READY, phone.bubble.look)
+        }
     }
 
     /** Everything the microphone gives between press and release peaks at [peak], of 32768. */
@@ -309,7 +375,7 @@ class DictationTest {
         holdAndSpeakFor(phone, 5_000)
 
         assertEquals(listOf("The build is failing."), phone.inserted)
-        assertEquals(listOf(FAILED, STARTING, LISTENING, THINKING, READY), phone.looks.takeLast(5))
+        assertEquals(listOf(NO_CONNECTION, STARTING, LISTENING, THINKING, READY), phone.looks.takeLast(5))
     }
 
     private fun TestScope.holdAndSpeakFor(phone: Phone, ms: Long) {
@@ -394,13 +460,13 @@ class DictationTest {
         phone.http.deepgram = { delay(1_000); throw IOException("offline") }
         holdAndSpeak(phone)
         phone.dictation.onField(InputType.TYPE_NULL, keyboardOpen = false)
-        advanceTimeBy(1_001)
-        assertEquals(Bubble(true, FAILED), phone.bubble)
+        advanceTimeBy(2_001) // two attempts (initial + 1 retry)
+        assertEquals(Bubble(true, NO_CONNECTION), phone.bubble)
 
         phone.dictation.onField(TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, keyboardOpen = true)
         assertFalse(phone.bubble.visible)
 
-        advanceTimeBy(2_001)
+        advanceTimeBy(5_001)
         assertEquals(Bubble(false, READY), phone.bubble)
     }
 
@@ -781,5 +847,119 @@ class DictationTest {
             "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en&keyterm=Priya",
             phone.http.calls[2].url,
         )
+    }
+
+    @Test
+    fun `retry from the bubble inserts if the original field still has the cursor`() = phone { phone ->
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+
+        assertEquals(NO_CONNECTION, phone.bubble.look)
+        assertTrue(phone.recovery.canRetry)
+        assertFalse(phone.recovery.canCopy)
+
+        phone.http.deepgram = { HttpAnswer(200, transcript("um the build is failing")) }
+        phone.dictation.retry(copyOnly = false)
+        runCurrent()
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(emptyList<String>(), phone.copied)
+        assertEquals(READY, phone.bubble.look)
+        assertFalse(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+    }
+
+    @Test
+    fun `retry from the bubble copies if the original field no longer has the cursor`() = phone { phone ->
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-b")
+        phone.http.deepgram = { HttpAnswer(200, transcript("um the build is failing")) }
+        phone.dictation.retry(copyOnly = false)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.inserted)
+        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(COPIED_FIELD_CHANGED, phone.bubble.look)
+        assertFalse(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+    }
+
+    @Test
+    fun `retry from Home always copies even if the original field still has the cursor`() = phone { phone ->
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+
+        phone.http.deepgram = { HttpAnswer(200, transcript("um the build is failing")) }
+        var callbackResult: Look? = null
+        phone.dictation.retry(copyOnly = true) { callbackResult = it }
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.inserted)
+        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(COPIED, callbackResult)
+        assertFalse(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+    }
+
+    @Test
+    fun `copyLast copies the last text and is only available once text has been produced`() = phone { phone ->
+        assertFalse(phone.recovery.canCopy)
+        assertFalse(phone.dictation.copyLast())
+        assertEquals(emptyList<String>(), phone.copied)
+
+        holdAndSpeak(phone)
+        assertTrue(phone.recovery.canCopy)
+        assertTrue(phone.dictation.copyLast())
+        assertEquals(listOf("The build is failing."), phone.copied)
+    }
+
+    @Test
+    fun `a drag or cancel does not lose failed audio or last text`() = phone { phone ->
+        // Produce last text
+        holdAndSpeak(phone)
+        assertTrue(phone.recovery.canCopy)
+
+        // Then fail a Dictation so failedAudio is also present
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+        assertTrue(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+
+        // Drag the bubble
+        phone.dictation.press()
+        advanceTimeBy(100)
+        assertTrue(phone.dictation.move(50f))
+        phone.dictation.release()
+        runCurrent()
+        assertTrue(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+
+        // Cancel while recording
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        phone.dictation.cancel()
+        phone.dictation.release()
+        runCurrent()
+        assertTrue(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
+
+        // Both copy and retry still work
+        assertTrue(phone.dictation.copyLast())
+        assertEquals(listOf("The build is failing."), phone.copied)
+
+        phone.http.deepgram = { HttpAnswer(200, transcript("recovered")) }
+        phone.http.groq = { HttpAnswer(200, cleaned("Recovered.")) }
+        phone.dictation.retry(copyOnly = false)
+        runCurrent()
+        assertEquals(listOf("The build is failing.", "Recovered."), phone.inserted)
+        assertFalse(phone.recovery.canRetry)
+        assertTrue(phone.recovery.canCopy)
     }
 }

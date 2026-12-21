@@ -26,15 +26,22 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.afkeyboard.R
+import com.afkeyboard.dictation.RecoveryState
 
 @Composable
 fun HomeScreen(
     hasKeys: Boolean?,
     microphoneOn: Boolean,
     accessibilityOn: Boolean,
+    recovery: RecoveryState,
+    recoveryBanner: BannerMessage?,
+    problemDetailsCopied: Boolean,
     onOpenSettings: () -> Unit,
     onAllowMicrophone: () -> Unit,
     onOpenAccessibility: () -> Unit,
+    onRetryLast: () -> Unit,
+    onCopyLast: () -> Unit,
+    onCopyProblemDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalAFColors.current
@@ -106,6 +113,33 @@ fun HomeScreen(
         if (hasKeys != null) {
             AFCard {
                 Text(
+                    text = "Last Dictation",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primaryInk,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "If a Dictation failed, retry it here and copy the text to paste wherever you need it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText,
+                )
+                AFPrimaryButton(
+                    text = if (recovery.retrying) "Retrying…" else "Retry last Dictation",
+                    enabled = recovery.canRetry && !recovery.retrying,
+                    onClick = onRetryLast,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AFSecondaryButton(
+                    text = "Copy last Dictation",
+                    enabled = recovery.canCopy && !recovery.retrying,
+                    onClick = onCopyLast,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                recoveryBanner?.let { AFBanner(it) }
+            }
+
+            AFCard {
+                Text(
                     text = "Status",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.primaryInk,
@@ -114,6 +148,28 @@ fun HomeScreen(
                 StatusRow(label = "API keys", ready = keysReady)
                 StatusRow(label = "Microphone", ready = microphoneOn)
                 StatusRow(label = "Accessibility service", ready = accessibilityOn)
+            }
+
+            AFCard {
+                Text(
+                    text = "Problem details",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primaryInk,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Copies app version, Android version, phone model, and recent error codes. Never includes speech, text, Vocabulary, keys, or provider responses.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.mutedText,
+                )
+                AFSecondaryButton(
+                    text = "Copy problem details",
+                    onClick = onCopyProblemDetails,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (problemDetailsCopied) {
+                    AFBanner(BannerMessage("Problem details copied.", BannerKind.SUCCESS))
+                }
             }
         }
     }

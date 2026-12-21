@@ -34,6 +34,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.afkeyboard.AppRuntime
 import com.afkeyboard.R
 import com.afkeyboard.dictation.Bubble
 import com.afkeyboard.dictation.Dictation
@@ -60,6 +61,7 @@ class BubbleService : AccessibilityService() {
     private val settings by lazy { SettingsStore(this) }
     private val bubbleView by lazy { makeBubbleView() }
     private val cancelView by lazy { makeCancelView() }
+    private val retryView by lazy { makeRetryView() }
     private val container by lazy { makeContainer() }
     private val layoutParams by lazy { makeLayoutParams() }
 
@@ -101,11 +103,14 @@ class BubbleService : AccessibilityService() {
             keepingRecordings(this, UrlConnectionHttp),
             loadKeys = { withContext(Dispatchers.IO) { keys.load() } },
             loadVocabulary = { withContext(Dispatchers.IO) { vocabulary.load() } },
+            problems = AppRuntime.problems,
         )
         Dictation(
             scope, PhoneMicrophone, pipeline, ::insert, ::copy, ::show,
             now = SystemClock::elapsedRealtime,
             dragDistance = ViewConfiguration.get(this).scaledTouchSlop.toFloat(),
+            problems = AppRuntime.problems,
+            onRecovery = AppRuntime::updateRecovery,
         )
     }
 
@@ -122,6 +127,10 @@ class BubbleService : AccessibilityService() {
 
     override fun onServiceConnected() {
         loadPosition()
+        AppRuntime.attach(
+            onRetry = { onResult -> dictation.retry(copyOnly = true, onResult = onResult) },
+            onCopy = { dictation.copyLast() },
+        )
         if (!receiversRegistered) {
             registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
             audioManager.registerAudioRecordingCallback(recordingCallback, Handler(Looper.getMainLooper()))
@@ -140,6 +149,7 @@ class BubbleService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        AppRuntime.detach()
         if (receiversRegistered) {
             unregisterReceiver(screenOffReceiver)
             audioManager.unregisterAudioRecordingCallback(recordingCallback)
@@ -183,9 +193,12 @@ class BubbleService : AccessibilityService() {
             Look.THINKING -> Triple("•••", R.string.bubble_thinking, COLOR_NEUTRAL)
             Look.COPIED -> Triple(getString(R.string.bubble_copied), R.string.bubble_copied, COLOR_NEUTRAL)
             Look.COPIED_FIELD_CHANGED -> Triple(getString(R.string.bubble_copied_field_changed), R.string.bubble_copied_field_changed, COLOR_NEUTRAL)
+            Look.NOT_CLEANED -> Triple(getString(R.string.bubble_not_cleaned), R.string.bubble_not_cleaned, COLOR_NEUTRAL)
             Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, COLOR_DANGER)
             Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, COLOR_DANGER)
-            Look.FAILED -> Triple("✕", R.string.bubble_failed, COLOR_DANGER)
+            Look.NO_CONNECTION -> Triple(getString(R.string.bubble_no_connection), R.string.bubble_no_connection, COLOR_DANGER)
+            Look.BAD_API_KEY -> Triple(getString(R.string.bubble_check_api_key), R.string.bubble_check_api_key, COLOR_DANGER)
+            Look.SERVICE_ERROR -> Triple(getString(R.string.bubble_service_error), R.string.bubble_service_error, COLOR_DANGER)
         }
         bubbleView.text = text
         bubbleView.contentDescription = getString(description)
@@ -194,6 +207,8 @@ class BubbleService : AccessibilityService() {
         val showCancel = bubble.look.active
         cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
         if (!showCancel) overCancel = false
+
+        retryView.visibility = if (bubble.look.retryable) View.VISIBLE else View.GONE
 
         if (bubble.look == Look.LISTENING && lastLook != Look.LISTENING) vibrate()
         lastLook = bubble.look
@@ -242,6 +257,21 @@ class BubbleService : AccessibilityService() {
         }
         visibility = View.GONE
         setOnClickListener { dictation.cancel() }
+    }
+
+    private fun makeRetryView() = TextView(this).apply {
+        text = getString(R.string.bubble_retry)
+        contentDescription = getString(R.string.bubble_retry)
+        gravity = Gravity.CENTER
+        textSize = 14f
+        setPadding(dp(14), 0, dp(14), 0)
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(CANCEL_SIZE_DP / 2).toFloat()
+            setColor(Color.parseColor(COLOR_NEUTRAL))
+        }
+        visibility = View.GONE
+        setOnClickListener { dictation.retry(copyOnly = false) }
     }
 
     @SuppressLint("ClickableViewAccessibility") // starting it from TalkBack comes with the final bubble (#39)
@@ -323,13 +353,23 @@ class BubbleService : AccessibilityService() {
             val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
             container.addView(bubbleView, bubbleLp)
         }
-        if (cancelView.parent != null && wantLeft == cancelOnLeft) return
+        if (cancelView.parent != null && retryView.parent != null && wantLeft == cancelOnLeft) return
         cancelOnLeft = wantLeft
         if (cancelView.parent != null) container.removeView(cancelView)
+        if (retryView.parent != null) container.removeView(retryView)
         val cancelLp = LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)).apply {
             if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
         }
-        container.addView(cancelView, if (cancelOnLeft) 0 else 1, cancelLp)
+        val retryLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(CANCEL_SIZE_DP)).apply {
+            if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
+        }
+        if (cancelOnLeft) {
+            container.addView(cancelView, 0, cancelLp)
+            container.addView(retryView, 1, retryLp)
+        } else {
+            container.addView(cancelView, cancelLp)
+            container.addView(retryView, retryLp)
+        }
     }
 
     /** Never focusable, so touching it leaves the keyboard open and the cursor where it was. */
@@ -362,8 +402,16 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun updateLayoutParams() {
-        val cancelOffset = if (cancelView.visibility == View.VISIBLE && cancelOnLeft) dp(CANCEL_SIZE_DP + CANCEL_GAP_DP) else 0
-        layoutParams.x = (bubbleX - cancelOffset).coerceAtLeast(0)
+        val leftAccessoryOffset = when {
+            !cancelOnLeft -> 0
+            cancelView.visibility == View.VISIBLE -> dp(CANCEL_SIZE_DP + CANCEL_GAP_DP)
+            retryView.visibility == View.VISIBLE -> {
+                retryView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                retryView.measuredWidth + dp(CANCEL_GAP_DP)
+            }
+            else -> 0
+        }
+        layoutParams.x = (bubbleX - leftAccessoryOffset).coerceAtLeast(0)
         layoutParams.y = bubbleY
     }
 

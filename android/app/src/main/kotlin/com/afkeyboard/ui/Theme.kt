@@ -349,3 +349,29 @@ fun AFPrimaryButton(
         Text(text = text, style = MaterialTheme.typography.labelLarge)
     }
 }
+
+@Composable
+fun AFSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = LocalAFColors.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, colors.windowBorder),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.secondaryButtonBackground,
+            contentColor = colors.primaryInk,
+            disabledContainerColor = colors.windowBackground,
+            disabledContentColor = colors.mutedText,
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelLarge)
+    }
+}

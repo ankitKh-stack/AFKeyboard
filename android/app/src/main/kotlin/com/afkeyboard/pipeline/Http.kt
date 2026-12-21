@@ -1,7 +1,7 @@
 package com.afkeyboard.pipeline
 
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
+import java.net.SocketTimeoutException
 
 class HttpRequest(val url: String, val authorization: String, val contentType: String? = null, val body: ByteArray? = null)
 
@@ -15,4 +15,4 @@ fun interface Http {
 const val CALL_TIMEOUT_MS = 5_000
 
 suspend fun Http.sendInTime(request: HttpRequest): HttpAnswer =
-    withTimeoutOrNull(CALL_TIMEOUT_MS.toLong()) { send(request) } ?: throw IOException("timed out")
+    withTimeoutOrNull(CALL_TIMEOUT_MS.toLong()) { send(request) } ?: throw SocketTimeoutException("timed out")

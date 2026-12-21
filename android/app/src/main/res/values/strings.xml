@@ -6,7 +6,11 @@
     <string name="bubble_thinking">Thinking</string>
     <string name="bubble_no_sound">No sound, check mic</string>
     <string name="bubble_nothing_heard">Didn\'t catch that</string>
-    <string name="bubble_failed">Dictation failed</string>
+    <string name="bubble_not_cleaned">Not cleaned</string>
+    <string name="bubble_no_connection">No connection</string>
+    <string name="bubble_check_api_key">Check API key</string>
+    <string name="bubble_service_error">Speech service error</string>
+    <string name="bubble_retry">Retry</string>
     <string name="bubble_copied">Copied</string>
     <string name="bubble_copied_field_changed">Copied, field changed</string>
     <string name="bubble_cancel">Cancel</string>

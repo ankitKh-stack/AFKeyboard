@@ -2,6 +2,8 @@ package com.afkeyboard.ui
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.afkeyboard.AppRuntime
+import com.afkeyboard.dictation.Look
 import com.afkeyboard.pipeline.ApiKeyChecker
 import com.afkeyboard.pipeline.UrlConnectionHttp
 import com.afkeyboard.settings.ApiKeySettings
@@ -70,7 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val apiKeySettings = ApiKeySettings(ApiKeyStore(this), ApiKeyChecker(UrlConnectionHttp))
+        val apiKeySettings = ApiKeySettings(ApiKeyStore(this), ApiKeyChecker(UrlConnectionHttp, AppRuntime.problems))
         val settingsStore = SettingsStore(this)
         val vocabularyStore = VocabularyStore(this)
 
@@ -79,6 +84,9 @@ class MainActivity : ComponentActivity() {
                 val colors = LocalAFColors.current
                 var currentTab by rememberSaveable { mutableStateOf(Tab.HOME) }
                 var hasKeys by remember { mutableStateOf<Boolean?>(null) }
+                val recovery by AppRuntime.recovery.collectAsState()
+                var recoveryBanner by remember { mutableStateOf<BannerMessage?>(null) }
+                var problemDetailsCopied by remember { mutableStateOf(false) }
 
                 LaunchedEffect(apiKeySettings, resumeTick) {
                     hasKeys = apiKeySettings.load() != null
@@ -100,9 +108,43 @@ class MainActivity : ComponentActivity() {
                             hasKeys = hasKeys,
                             microphoneOn = microphoneOn,
                             accessibilityOn = accessibilityOn,
+                            recovery = recovery,
+                            recoveryBanner = recoveryBanner,
+                            problemDetailsCopied = problemDetailsCopied,
                             onOpenSettings = { currentTab = Tab.SETTINGS },
                             onAllowMicrophone = { askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                             onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            onRetryLast = {
+                                recoveryBanner = BannerMessage("Retrying…", BannerKind.NOTE)
+                                val started = AppRuntime.retryFromHome { look ->
+                                    recoveryBanner = when (look) {
+                                        Look.COPIED, Look.COPIED_FIELD_CHANGED, Look.NOT_CLEANED ->
+                                            BannerMessage("Copied to clipboard.", BannerKind.SUCCESS)
+                                        Look.NO_CONNECTION -> BannerMessage("No connection", BannerKind.ERROR)
+                                        Look.BAD_API_KEY -> BannerMessage("Check API key", BannerKind.ERROR)
+                                        Look.SERVICE_ERROR -> BannerMessage("Speech service error", BannerKind.ERROR)
+                                        Look.NOTHING_HEARD -> BannerMessage("Didn't catch that", BannerKind.NOTE)
+                                        else -> null
+                                    }
+                                }
+                                if (!started) {
+                                    recoveryBanner = BannerMessage("Turn on the accessibility service to retry.", BannerKind.ERROR)
+                                }
+                            },
+                            onCopyLast = {
+                                if (AppRuntime.copyLast()) {
+                                    recoveryBanner = BannerMessage("Last Dictation copied.", BannerKind.SUCCESS)
+                                }
+                            },
+                            onCopyProblemDetails = {
+                                val version = runCatching {
+                                    packageManager.getPackageInfo(packageName, 0).versionName
+                                }.getOrNull().orEmpty().ifEmpty { "0.1" }
+                                val report = AppRuntime.problems.formatReport(appVersion = version)
+                                getSystemService(ClipboardManager::class.java)
+                                    .setPrimaryClip(ClipData.newPlainText("AFKeyboard problem details", report))
+                                problemDetailsCopied = true
+                            },
                             modifier = contentModifier,
                         )
                         Tab.VOCABULARY -> VocabularyScreen(

@@ -1,7 +1,11 @@
 package com.afkeyboard.dictation
 
 import android.text.InputType
+import com.afkeyboard.diagnostics.ProblemKind
+import com.afkeyboard.diagnostics.ProblemLog
+import com.afkeyboard.diagnostics.ProblemStep
 import com.afkeyboard.pipeline.DictationPipeline
+import com.afkeyboard.pipeline.PipelineFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -11,19 +15,29 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
-enum class Look(val active: Boolean, val capturing: Boolean = false) {
+enum class Look(val active: Boolean, val capturing: Boolean = false, val retryable: Boolean = false) {
     READY(false),
     STARTING(true, capturing = true),
     LISTENING(true, capturing = true),
     THINKING(true),
     COPIED(false),
     COPIED_FIELD_CHANGED(false),
+    NOT_CLEANED(false),
     NO_SOUND(false),
     NOTHING_HEARD(false),
-    FAILED(false),
+    NO_CONNECTION(false, retryable = true),
+    BAD_API_KEY(false, retryable = true),
+    SERVICE_ERROR(false, retryable = true),
 }
 
 data class Bubble(val visible: Boolean, val look: Look, val countdown: Int? = null)
+
+/** What Home can currently do to recover the last Dictation. */
+data class RecoveryState(
+    val canRetry: Boolean = false,
+    val canCopy: Boolean = false,
+    val retrying: Boolean = false,
+)
 
 /** The rules of a Dictation, from pressing the bubble to Insertion. Call it, and run [scope], on one thread. */
 class Dictation(
@@ -35,12 +49,19 @@ class Dictation(
     private val show: (Bubble) -> Unit,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val dragDistance: Float = 24f,
+    private val problems: ProblemLog? = null,
+    private val onRecovery: (RecoveryState) -> Unit = {},
 ) {
     private var bubble = Bubble(visible = false, Look.READY)
+    private var recovery = RecoveryState()
     private var fieldTakesText = false
     private var onPassword = false
     private var activeField: Any? = null
     private var targetField: Any? = null
+    private var failedAudio: ByteArray? = null
+    private var failedTargetField: Any? = null
+    private var lastText: String? = null
+    private var retryingFromHome = false
     private var pressedAt = 0L
     private var handsFree = false
     private var dragging = false
@@ -118,6 +139,41 @@ class Dictation(
         }
     }
 
+    /**
+     * Retries the last failed Dictation. From the bubble ([copyOnly] = false), inserts if the original field
+     * still has the cursor and copies otherwise; from Home ([copyOnly] = true), always copies.
+     */
+    fun retry(copyOnly: Boolean = false, onResult: ((Look) -> Unit)? = null) {
+        val wav = failedAudio ?: return
+        if (bubble.look.active) return
+        val target = failedTargetField
+        job?.cancel()
+        retryingFromHome = copyOnly
+        become(Look.THINKING)
+        job = scope.launch {
+            val result = try {
+                process(wav, target, copyOnly)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                problems?.record(ProblemStep.INSERTION, ProblemKind.UNEXPECTED_ERROR)
+                Look.SERVICE_ERROR
+            } finally {
+                retryingFromHome = false
+            }
+            onResult?.invoke(result)
+            finishMessage(result)
+        }
+    }
+
+    /** Copies the last produced text to the clipboard. Returns true if there was text to copy. */
+    fun copyLast(): Boolean {
+        val text = lastText ?: return false
+        if (bubble.look.active) return false
+        clipboard.copy(text)
+        return true
+    }
+
     private fun finishOrDiscard() {
         when (bubble.look) {
             Look.STARTING -> discard()
@@ -132,6 +188,7 @@ class Dictation(
     private fun discard() {
         job?.cancel()
         handsFree = false
+        retryingFromHome = false
         become(Look.READY)
     }
 
@@ -147,11 +204,16 @@ class Dictation(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            Look.FAILED
+            problems?.record(ProblemStep.INSERTION, ProblemKind.UNEXPECTED_ERROR)
+            Look.SERVICE_ERROR
         }
+        finishMessage(result)
+    }
+
+    private suspend fun finishMessage(result: Look) {
         if (result != Look.READY) {
             become(result)
-            delay(MESSAGE_MS)
+            delay(if (result.retryable) RETRY_MESSAGE_MS else MESSAGE_MS)
         }
         become(Look.READY)
     }
@@ -163,21 +225,62 @@ class Dictation(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            problems?.record(ProblemStep.MICROPHONE, ProblemKind.MIC_FAILED)
             return Look.NO_SOUND
         }
-        if (audio.all { chunk -> chunk.all { it in -NO_SIGNAL_PEAK..NO_SIGNAL_PEAK } }) return Look.NO_SOUND
-        val text = pipeline.run(wav(audio))
-        if (text.isEmpty()) return Look.NOTHING_HEARD
+        if (audio.all { chunk -> chunk.all { it in -NO_SIGNAL_PEAK..NO_SIGNAL_PEAK } }) {
+            problems?.record(ProblemStep.MICROPHONE, ProblemKind.NO_SOUND)
+            return Look.NO_SOUND
+        }
+        return process(wav(audio), targetField, copyOnly = false)
+    }
+
+    private suspend fun process(wav: ByteArray, target: Any?, copyOnly: Boolean): Look {
+        val result = pipeline.run(wav)
+        if (result.failure != null) {
+            return when (result.failure) {
+                PipelineFailure.NOTHING_HEARD -> {
+                    failedAudio = null
+                    failedTargetField = null
+                    Look.NOTHING_HEARD
+                }
+                PipelineFailure.NO_CONNECTION -> {
+                    failedAudio = wav
+                    failedTargetField = target
+                    Look.NO_CONNECTION
+                }
+                PipelineFailure.BAD_API_KEY -> {
+                    failedAudio = wav
+                    failedTargetField = target
+                    Look.BAD_API_KEY
+                }
+                PipelineFailure.SERVICE_ERROR -> {
+                    failedAudio = wav
+                    failedTargetField = target
+                    Look.SERVICE_ERROR
+                }
+            }
+        }
+        val text = result.cleanedText ?: result.rawTranscript
         val clean = text.replace(LINE_BREAKS, " ") // a line break could act as Enter
-        if (targetField == null || activeField != targetField) {
+        failedAudio = null
+        failedTargetField = null
+        lastText = clean
+        val notCleaned = result.cleanedText == null
+        if (copyOnly) {
+            clipboard.copy(clean)
+            return Look.COPIED
+        }
+        if (target == null || activeField != target) {
             clipboard.copy(clean)
             return Look.COPIED_FIELD_CHANGED
         }
         if (!inserter.insert(clean)) {
+            problems?.record(ProblemStep.INSERTION, ProblemKind.UNEXPECTED_ERROR)
             clipboard.copy(clean)
             return Look.COPIED
         }
-        return Look.READY
+        return if (notCleaned) Look.NOT_CLEANED else Look.READY
     }
 
     /** Goes on for a moment after release, so the last word isn't cut off. */
@@ -225,9 +328,22 @@ class Dictation(
     private fun become(look: Look, countdown: Int? = null) {
         val visible = fieldTakesText || look.active || look != Look.READY && !onPassword
         val next = Bubble(visible, look, countdown)
-        if (next == bubble) return
-        bubble = next
-        show(next)
+        if (next != bubble) {
+            bubble = next
+            show(next)
+        }
+        notifyRecovery()
+    }
+
+    private fun notifyRecovery() {
+        val next = RecoveryState(
+            canRetry = failedAudio != null && !bubble.look.active,
+            canCopy = lastText != null && !bubble.look.active,
+            retrying = retryingFromHome,
+        )
+        if (next == recovery) return
+        recovery = next
+        onRecovery(next)
     }
 
     private companion object {
@@ -235,6 +351,7 @@ class Dictation(
         const val MAX_RECORDING_MS = 120_000L
         const val COUNTDOWN_SECONDS = 10
         const val MESSAGE_MS = 2_000L
+        const val RETRY_MESSAGE_MS = 5_000L
 
         // About -64 dBFS, a tenth of the quietest speech on the A54. Silence there can be as loud as speech, so this only
         // catches a muted or blocked microphone; silence is sent, and comes back as an empty transcript.

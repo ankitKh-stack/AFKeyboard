@@ -12,7 +12,8 @@ import kotlinx.coroutines.launch
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
 enum class Look(val active: Boolean) {
-    READY(false), STARTING(true), LISTENING(true), THINKING(true), NO_SOUND(false), NOTHING_HEARD(false), FAILED(false)
+    READY(false), STARTING(true), LISTENING(true), THINKING(true),
+    COPIED(false), COPIED_FIELD_CHANGED(false), NO_SOUND(false), NOTHING_HEARD(false), FAILED(false),
 }
 
 data class Bubble(val visible: Boolean, val look: Look, val countdown: Int? = null)
@@ -23,6 +24,7 @@ class Dictation(
     private val microphone: Microphone,
     private val pipeline: DictationPipeline,
     private val inserter: Inserter,
+    private val clipboard: Clipboard,
     private val show: (Bubble) -> Unit,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val dragDistance: Float = 24f,
@@ -30,6 +32,8 @@ class Dictation(
     private var bubble = Bubble(visible = false, Look.READY)
     private var fieldTakesText = false
     private var onPassword = false
+    private var activeField: Any? = null
+    private var targetField: Any? = null
     private var pressedAt = 0L
     private var handsFree = false
     private var dragging = false
@@ -38,10 +42,15 @@ class Dictation(
     private var stopRecording: (() -> Unit)? = null
     private var job: Job? = null
 
-    /** [inputType] is the [InputType] of the field with the cursor, or TYPE_NULL if there is none. */
-    fun onField(inputType: Int, keyboardOpen: Boolean) {
+    /**
+     * [inputType] is the [InputType] of the field with the cursor, or TYPE_NULL if there is none.
+     * [field] identifies the current input session: a new value when the cursor moves to another field or app,
+     * unchanged when the same field restarts its input, and null when no field has input.
+     */
+    fun onField(inputType: Int, keyboardOpen: Boolean, field: Any? = if (inputType == InputType.TYPE_NULL) null else 1) {
         onPassword = isPassword(inputType)
         fieldTakesText = keyboardOpen && !onPassword && inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT
+        activeField = if (fieldTakesText) field else null
         become(bubble.look, bubble.countdown)
     }
 
@@ -103,8 +112,7 @@ class Dictation(
                 become(Look.READY)
             }
             Look.LISTENING -> {
-                handsFree = false
-                become(Look.THINKING)
+                beginThinking()
                 stopRecording?.invoke()
             }
             else -> {}
@@ -119,10 +127,16 @@ class Dictation(
             }
             Look.LISTENING -> {
                 released = true
-                become(Look.THINKING)
+                beginThinking()
             }
             else -> {}
         }
+    }
+
+    private fun beginThinking() {
+        targetField = activeField
+        handsFree = false
+        become(Look.THINKING)
     }
 
     private suspend fun run() {
@@ -152,8 +166,16 @@ class Dictation(
         if (audio.all { chunk -> chunk.all { it in -NO_SIGNAL_PEAK..NO_SIGNAL_PEAK } }) return Look.NO_SOUND
         val text = pipeline.run(wav(audio))
         if (text.isEmpty()) return Look.NOTHING_HEARD
-        val inserted = !onPassword && inserter.insert(text.replace(LINE_BREAKS, " ")) // a line break could act as Enter
-        return if (inserted) Look.READY else Look.FAILED
+        val clean = text.replace(LINE_BREAKS, " ") // a line break could act as Enter
+        if (targetField == null || activeField != targetField) {
+            clipboard.copy(clean)
+            return Look.COPIED_FIELD_CHANGED
+        }
+        if (!inserter.insert(clean)) {
+            clipboard.copy(clean)
+            return Look.COPIED
+        }
+        return Look.READY
     }
 
     /** Goes on for a moment after release, so the last word isn't cut off. */
@@ -193,8 +215,7 @@ class Dictation(
             delay(1_000L)
         }
         if (bubble.look == Look.LISTENING) {
-            handsFree = false
-            become(Look.THINKING)
+            beginThinking()
             stopRecording()
         }
     }

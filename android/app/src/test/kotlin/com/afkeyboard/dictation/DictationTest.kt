@@ -4,6 +4,8 @@ package com.afkeyboard.dictation
 
 import android.text.InputType
 import com.afkeyboard.FakeHttp
+import com.afkeyboard.dictation.Look.COPIED
+import com.afkeyboard.dictation.Look.COPIED_FIELD_CHANGED
 import com.afkeyboard.dictation.Look.FAILED
 import com.afkeyboard.dictation.Look.LISTENING
 import com.afkeyboard.dictation.Look.NOTHING_HEARD
@@ -52,6 +54,7 @@ class DictationTest {
         var keys: ApiKeys? = ApiKeys("dg-key", "gsk-key")
         var fieldTakesText = true
         val inserted = mutableListOf<String>()
+        val copied = mutableListOf<String>()
         val shown = mutableListOf<Bubble>()
         val bubble get() = shown.lastOrNull() ?: Bubble(false, READY)
         val looks get() = shown.map { it.look }.fold(listOf<Look>()) { all, look -> if (all.lastOrNull() == look) all else all + look }
@@ -67,6 +70,7 @@ class DictationTest {
             },
             DictationPipeline(http) { keys },
             { text -> fieldTakesText.also { if (it) inserted += text } },
+            { copied += it },
             { shown += it },
             now = { test.currentTime },
         )
@@ -203,7 +207,6 @@ class DictationTest {
             "a null for the cleaned text" to { http.groq = { HttpAnswer(200, """{"choices":[{"message":{"content":null}}]}""") } },
             "cleanup failed" to { http.groq = { HttpAnswer(500, "") } },
             "unreadable cleanup answer" to { http.groq = { HttpAnswer(200, "not json") } },
-            "no field" to { fieldTakesText = false },
         )
         for ((name, arrange) in failures) phone { phone ->
             phone.arrange()
@@ -379,6 +382,9 @@ class DictationTest {
         assertEquals(Bubble(true, THINKING), phone.bubble)
 
         advanceTimeBy(1_001)
+        assertEquals(Bubble(true, COPIED_FIELD_CHANGED), phone.bubble)
+
+        advanceTimeBy(2_001)
         assertFalse(phone.bubble.visible)
     }
 
@@ -401,11 +407,12 @@ class DictationTest {
     fun `nothing is inserted if the cursor has moved to a password field`() = phone { phone ->
         phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
         holdAndSpeak(phone)
-        phone.dictation.onField(TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, keyboardOpen = true)
+        phone.dictation.onField(TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, keyboardOpen = true, field = "password")
         advanceTimeBy(1_001)
 
-        assertEquals(FAILED, phone.bubble.look)
+        assertEquals(Bubble(false, COPIED_FIELD_CHANGED), phone.bubble)
         assertEquals(emptyList<String>(), phone.inserted)
+        assertEquals(listOf("The build is failing."), phone.copied)
     }
 
     @Test
@@ -646,5 +653,75 @@ class DictationTest {
         advanceTimeBy(1_001)
 
         assertEquals(listOf("The build is failing."), phone.inserted)
+    }
+
+    @Test
+    fun `the target is the field that had the cursor when recording ended`() = phone { phone ->
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.dictation.release() // Hands-free
+        advanceTimeBy(350)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-b")
+        phone.dictation.press()
+        phone.dictation.release()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(emptyList<String>(), phone.copied)
+        assertEquals(READY, phone.bubble.look)
+    }
+
+    @Test
+    fun `moving to another field, closing the keyboard, or leaving all fields copies instead of inserting`() {
+        val changes = mapOf<String, Phone.() -> Unit>(
+            "another field" to { dictation.onField(TEXT, keyboardOpen = true, field = "chat-b") },
+            "closed keyboard" to { dictation.onField(TEXT, keyboardOpen = false, field = "chat-a") },
+            "no field" to { dictation.onField(InputType.TYPE_NULL, keyboardOpen = false, field = null) },
+        )
+        for ((name, changeField) in changes) phone { phone ->
+            phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+            phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+            holdAndSpeak(phone)
+            phone.changeField()
+            advanceTimeBy(1_001)
+
+            assertEquals(name, emptyList<String>(), phone.inserted)
+            assertEquals(name, listOf("The build is failing."), phone.copied)
+            assertEquals(name, Bubble(true, COPIED_FIELD_CHANGED), phone.bubble)
+
+            advanceTimeBy(2_001)
+            assertEquals(name, READY, phone.bubble.look)
+        }
+    }
+
+    @Test
+    fun `a field that restarts its input still counts as the same field`() = phone { phone ->
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        phone.http.groq = { delay(1_000); HttpAnswer(200, cleaned("The build is failing.")) }
+        holdAndSpeak(phone)
+        phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
+        advanceTimeBy(1_001)
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(emptyList<String>(), phone.copied)
+        assertEquals(READY, phone.bubble.look)
+    }
+
+    @Test
+    fun `if inserting fails, the text is copied and the bubble says so`() = phone { phone ->
+        phone.fieldTakesText = false
+        holdAndSpeak(phone)
+
+        assertEquals(emptyList<String>(), phone.inserted)
+        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(Bubble(true, COPIED), phone.bubble)
+
+        advanceTimeBy(2_001)
+        assertEquals(READY, phone.bubble.look)
     }
 }

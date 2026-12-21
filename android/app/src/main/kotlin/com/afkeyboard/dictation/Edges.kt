@@ -11,3 +11,8 @@ fun interface Microphone {
 fun interface Inserter {
     fun insert(text: String): Boolean
 }
+
+/** Copies text to the clipboard, marked sensitive so Android hides it from the clipboard preview. */
+fun interface Clipboard {
+    fun copy(text: String)
+}

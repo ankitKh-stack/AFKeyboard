@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,6 +18,7 @@ import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -57,6 +61,7 @@ class BubbleService : AccessibilityService() {
 
     private var attached = false
     private var lastLook = Look.READY
+    private var fieldSession = 0L
     private var bubbleX = 0
     private var bubbleY = 0
     private var cancelOnLeft = true
@@ -79,7 +84,7 @@ class BubbleService : AccessibilityService() {
         val keys = ApiKeyStore(this)
         val pipeline = DictationPipeline(keepingRecordings(this, UrlConnectionHttp)) { withContext(Dispatchers.IO) { keys.load() } }
         Dictation(
-            scope, PhoneMicrophone, pipeline, ::insert, ::show,
+            scope, PhoneMicrophone, pipeline, ::insert, ::copy, ::show,
             now = SystemClock::elapsedRealtime,
             dragDistance = ViewConfiguration.get(this).scaledTouchSlop.toFloat(),
         )
@@ -87,7 +92,12 @@ class BubbleService : AccessibilityService() {
 
     override fun onCreateInputMethod() = object : InputMethod(this) {
         // Posted, because the field is only updated once these return.
-        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) { mainExecutor.execute(::updateField) }
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            mainExecutor.execute {
+                if (!restarting || fieldSession == 0L) fieldSession++
+                updateField()
+            }
+        }
         override fun onFinishInput() { mainExecutor.execute(::updateField) }
     }
 
@@ -124,9 +134,11 @@ class BubbleService : AccessibilityService() {
 
     private fun updateField() {
         val field = inputMethod?.takeIf { it.currentInputStarted }?.currentInputEditorInfo
+        if (field != null && fieldSession == 0L) fieldSession++
         dictation.onField(
             field?.inputType ?: InputType.TYPE_NULL,
             keyboardOpen = windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD },
+            field = if (field != null) fieldSession else null,
         )
     }
 
@@ -136,11 +148,22 @@ class BubbleService : AccessibilityService() {
         return true
     }
 
+    private fun copy(text: String) {
+        val clip = ClipData.newPlainText(getString(R.string.app_name), text).apply {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
     private fun show(bubble: Bubble) {
         val (text, description, color) = when (bubble.look) {
             Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, "#343a3f")
             Look.LISTENING -> Triple(bubble.countdown?.toString() ?: "●", R.string.bubble_listening, "#e54d12") // orange means only this
             Look.THINKING -> Triple("•••", R.string.bubble_thinking, "#343a3f")
+            Look.COPIED -> Triple(getString(R.string.bubble_copied), R.string.bubble_copied, COLOR_NEUTRAL)
+            Look.COPIED_FIELD_CHANGED -> Triple(getString(R.string.bubble_copied_field_changed), R.string.bubble_copied_field_changed, COLOR_NEUTRAL)
             Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, "#b42318")
             Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, "#b42318")
             Look.FAILED -> Triple("✕", R.string.bubble_failed, "#b42318")

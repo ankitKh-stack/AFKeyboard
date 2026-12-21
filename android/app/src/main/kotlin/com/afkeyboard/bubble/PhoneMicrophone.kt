@@ -2,6 +2,7 @@ package com.afkeyboard.bubble
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
@@ -16,6 +17,10 @@ object PhoneMicrophone : Microphone {
     private const val CHUNK = SAMPLE_RATE / 50 // 20 ms
     private const val STALLED_MS = 2_000 // first audio takes about half a second
 
+    @Volatile
+    var audioSessionId: Int = AudioManager.AUDIO_SESSION_ID_GENERATE
+        private set
+
     @SuppressLint("MissingPermission") // without it startRecording throws, which shows as "No sound"
     override fun listen() = flow {
         val recorder = AudioRecord(
@@ -23,6 +28,7 @@ object PhoneMicrophone : Microphone {
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             SAMPLE_RATE * 2, // bytes: a second of slack, so a busy phone loses no audio
         )
+        audioSessionId = recorder.audioSessionId
         try {
             recorder.startRecording()
             var lastAudio = SystemClock.elapsedRealtime()
@@ -40,6 +46,7 @@ object PhoneMicrophone : Microphone {
                 }
             }
         } finally {
+            audioSessionId = AudioManager.AUDIO_SESSION_ID_GENERATE
             recorder.release()
         }
     }.flowOn(Dispatchers.IO)

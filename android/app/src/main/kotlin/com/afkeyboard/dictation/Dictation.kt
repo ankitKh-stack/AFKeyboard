@@ -11,9 +11,16 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
-enum class Look(val active: Boolean) {
-    READY(false), STARTING(true), LISTENING(true), THINKING(true),
-    COPIED(false), COPIED_FIELD_CHANGED(false), NO_SOUND(false), NOTHING_HEARD(false), FAILED(false),
+enum class Look(val active: Boolean, val capturing: Boolean = false) {
+    READY(false),
+    STARTING(true, capturing = true),
+    LISTENING(true, capturing = true),
+    THINKING(true),
+    COPIED(false),
+    COPIED_FIELD_CHANGED(false),
+    NO_SOUND(false),
+    NOTHING_HEARD(false),
+    FAILED(false),
 }
 
 data class Bubble(val visible: Boolean, val look: Look, val countdown: Int? = null)
@@ -55,7 +62,7 @@ class Dictation(
     }
 
     fun press() {
-        if (handsFree && bubble.look in setOf(Look.STARTING, Look.LISTENING)) {
+        if (handsFree && bubble.look.capturing) {
             handsFree = false
             finishOrDiscard()
             return
@@ -74,11 +81,10 @@ class Dictation(
     /** True while this gesture is dragging the bubble. */
     fun move(distance: Float): Boolean {
         if (dragging) return true
-        if (handsFree || bubble.look !in setOf(Look.STARTING, Look.LISTENING)) return false
+        if (handsFree || !bubble.look.capturing) return false
         if (distance <= dragDistance || now() - pressedAt >= SHORT_TAP_MS) return false
         dragging = true
-        job?.cancel()
-        become(Look.READY)
+        discard()
         return true
     }
 
@@ -87,8 +93,7 @@ class Dictation(
             dragging = false
             return
         }
-        if (handsFree) return
-        if (bubble.look !in setOf(Look.STARTING, Look.LISTENING)) return
+        if (handsFree || !bubble.look.capturing) return
         if (now() - pressedAt < SHORT_TAP_MS) {
             handsFree = true
             return
@@ -98,19 +103,13 @@ class Dictation(
 
     fun cancel() {
         if (!bubble.look.active) return
-        job?.cancel()
-        handsFree = false
-        become(Look.READY)
+        discard()
     }
 
     /** Screen turned off, or a call or another app took the microphone: process what was said so far. */
     fun interrupt() {
         when (bubble.look) {
-            Look.STARTING -> {
-                job?.cancel()
-                handsFree = false
-                become(Look.READY)
-            }
+            Look.STARTING -> discard()
             Look.LISTENING -> {
                 beginThinking()
                 stopRecording?.invoke()
@@ -121,16 +120,19 @@ class Dictation(
 
     private fun finishOrDiscard() {
         when (bubble.look) {
-            Look.STARTING -> {
-                job?.cancel()
-                become(Look.READY)
-            }
+            Look.STARTING -> discard()
             Look.LISTENING -> {
                 released = true
                 beginThinking()
             }
             else -> {}
         }
+    }
+
+    private fun discard() {
+        job?.cancel()
+        handsFree = false
+        become(Look.READY)
     }
 
     private fun beginThinking() {
@@ -183,14 +185,14 @@ class Dictation(
         val chunks = mutableListOf<ShortArray>()
         try {
             coroutineScope {
-                val recording = this
+                val captureScope = this
                 var capJob: Job? = null
                 var collector: Job? = null
                 collector = launch {
                     microphone.listen().transformWhile {
                         if (bubble.look == Look.STARTING) {
                             become(Look.LISTENING)
-                            capJob = recording.launch { countDownToCap { collector?.cancel() } }
+                            capJob = captureScope.launch { countDownToCap { collector?.cancel() } }
                         }
                         emit(it)
                         if (released) samplesLeft -= it.size

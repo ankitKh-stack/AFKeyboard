@@ -66,6 +66,11 @@ class BubbleService : AccessibilityService() {
     private var bubbleY = 0
     private var cancelOnLeft = true
     private var overCancel = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateCancelAppearance()
+        }
     private var receiversRegistered = false
 
     private val screenOffReceiver = object : BroadcastReceiver() {
@@ -76,7 +81,12 @@ class BubbleService : AccessibilityService() {
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
-            if (configs.any { it.isClientSilenced }) dictation.interrupt()
+            val session = PhoneMicrophone.audioSessionId
+            if (session != AudioManager.AUDIO_SESSION_ID_GENERATE &&
+                configs.any { it.clientAudioSessionId == session && it.isClientSilenced }
+            ) {
+                dictation.interrupt()
+            }
         }
     }
 
@@ -159,14 +169,14 @@ class BubbleService : AccessibilityService() {
 
     private fun show(bubble: Bubble) {
         val (text, description, color) = when (bubble.look) {
-            Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, "#343a3f")
-            Look.LISTENING -> Triple(bubble.countdown?.toString() ?: "●", R.string.bubble_listening, "#e54d12") // orange means only this
-            Look.THINKING -> Triple("•••", R.string.bubble_thinking, "#343a3f")
+            Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, COLOR_NEUTRAL)
+            Look.LISTENING -> Triple(bubble.countdown?.toString() ?: "●", R.string.bubble_listening, COLOR_LISTENING) // orange means only this
+            Look.THINKING -> Triple("•••", R.string.bubble_thinking, COLOR_NEUTRAL)
             Look.COPIED -> Triple(getString(R.string.bubble_copied), R.string.bubble_copied, COLOR_NEUTRAL)
             Look.COPIED_FIELD_CHANGED -> Triple(getString(R.string.bubble_copied_field_changed), R.string.bubble_copied_field_changed, COLOR_NEUTRAL)
-            Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, "#b42318")
-            Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, "#b42318")
-            Look.FAILED -> Triple("✕", R.string.bubble_failed, "#b42318")
+            Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, COLOR_DANGER)
+            Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, COLOR_DANGER)
+            Look.FAILED -> Triple("✕", R.string.bubble_failed, COLOR_DANGER)
         }
         bubbleView.text = text
         bubbleView.contentDescription = getString(description)
@@ -174,10 +184,7 @@ class BubbleService : AccessibilityService() {
 
         val showCancel = bubble.look.active
         cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
-        if (!showCancel && overCancel) {
-            overCancel = false
-            updateCancelAppearance()
-        }
+        if (!showCancel) overCancel = false
 
         if (bubble.look == Look.LISTENING && lastLook != Look.LISTENING) vibrate()
         lastLook = bubble.look
@@ -256,11 +263,7 @@ class BubbleService : AccessibilityService() {
                         clampPosition()
                         applyLayout()
                     } else if (cancelView.visibility == View.VISIBLE) {
-                        val hit = isOverCancel(event.rawX, event.rawY)
-                        if (hit != overCancel) {
-                            overCancel = hit
-                            updateCancelAppearance()
-                        }
+                        overCancel = isOverCancel(event.rawX, event.rawY)
                     }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -269,7 +272,6 @@ class BubbleService : AccessibilityService() {
                         dictation.release()
                     } else if (overCancel && cancelView.visibility == View.VISIBLE) {
                         overCancel = false
-                        updateCancelAppearance()
                         dictation.cancel()
                     } else {
                         dictation.release()
@@ -278,7 +280,6 @@ class BubbleService : AccessibilityService() {
                 MotionEvent.ACTION_CANCEL -> {
                     if (dragging) savePosition()
                     overCancel = false
-                    updateCancelAppearance()
                     dictation.release()
                 }
             }
@@ -295,27 +296,25 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun updateCancelAppearance() {
-        val color = if (overCancel) COLOR_CANCEL_ACTIVE else COLOR_NEUTRAL
+        val color = if (overCancel) COLOR_DANGER else COLOR_NEUTRAL
         (cancelView.background as GradientDrawable).setColor(Color.parseColor(color))
     }
 
+    /** Keeps [bubbleView] attached so dragging across the screen midline never cancels the touch gesture. */
     private fun arrangeChildren() {
         val screenWidth = windowManager.currentWindowMetrics.bounds.width()
         val wantLeft = bubbleX + dp(BUBBLE_SIZE_DP / 2) >= screenWidth / 2
-        if (container.childCount == 2 && wantLeft == cancelOnLeft) return
+        if (bubbleView.parent == null) {
+            val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
+            container.addView(bubbleView, bubbleLp)
+        }
+        if (cancelView.parent != null && wantLeft == cancelOnLeft) return
         cancelOnLeft = wantLeft
-        container.removeAllViews()
-        val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
+        if (cancelView.parent != null) container.removeView(cancelView)
         val cancelLp = LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)).apply {
             if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
         }
-        if (cancelOnLeft) {
-            container.addView(cancelView, cancelLp)
-            container.addView(bubbleView, bubbleLp)
-        } else {
-            container.addView(bubbleView, bubbleLp)
-            container.addView(cancelView, cancelLp)
-        }
+        container.addView(cancelView, if (cancelOnLeft) 0 else 1, cancelLp)
     }
 
     /** Never focusable, so touching it leaves the keyboard open and the cursor where it was. */
@@ -369,6 +368,7 @@ class BubbleService : AccessibilityService() {
         const val CANCEL_SIZE_DP = 44
         const val CANCEL_GAP_DP = 8
         const val COLOR_NEUTRAL = "#343a3f"
-        const val COLOR_CANCEL_ACTIVE = "#b42318"
+        const val COLOR_LISTENING = "#e54d12"
+        const val COLOR_DANGER = "#b42318"
     }
 }

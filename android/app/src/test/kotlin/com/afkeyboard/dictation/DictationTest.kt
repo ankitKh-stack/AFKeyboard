@@ -713,6 +713,44 @@ class DictationTest {
     }
 
     @Test
+    fun `letting go before 300 ms while already listening also locks Hands-free`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+
+        advanceTimeBy(199) // 299 ms after press
+        phone.dictation.release()
+        runCurrent()
+
+        assertEquals(LISTENING, phone.bubble.look)
+        assertTrue(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+
+        phone.dictation.press()
+        phone.dictation.release()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+
+        assertEquals(listOf("The build is failing."), phone.inserted)
+    }
+
+    @Test
+    fun `cancelling while starting discards before audio arrives`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(150)
+
+        phone.dictation.cancel()
+        phone.audio.trySend(shortArrayOf(300))
+        advanceTimeBy(1_000)
+
+        assertEquals(Bubble(true, READY), phone.bubble)
+        assertFalse(phone.micOpen)
+        assertEquals(0, phone.http.calls.size)
+    }
+
+    @Test
     fun `if inserting fails, the text is copied and the bubble says so`() = phone { phone ->
         phone.fieldTakesText = false
         holdAndSpeak(phone)

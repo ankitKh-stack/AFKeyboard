@@ -52,6 +52,7 @@ class DictationTest {
             groq = { HttpAnswer(200, cleaned("  The build is failing.\n")) }
         }
         var keys: ApiKeys? = ApiKeys("dg-key", "gsk-key")
+        var vocabulary: List<String> = emptyList()
         var fieldTakesText = true
         val inserted = mutableListOf<String>()
         val copied = mutableListOf<String>()
@@ -68,7 +69,7 @@ class DictationTest {
                     try { for (chunk in audio) emit(chunk) } finally { micOpen = false }
                 }
             },
-            DictationPipeline(http) { keys },
+            DictationPipeline(http, { keys }, { vocabulary }),
             { text -> fieldTakesText.also { if (it) inserted += text } },
             { copied += it },
             { shown += it },
@@ -761,5 +762,24 @@ class DictationTest {
 
         advanceTimeBy(2_001)
         assertEquals(READY, phone.bubble.look)
+    }
+
+    @Test
+    fun `Vocabulary terms are sent to Deepgram and updates apply from the next Dictation`() = phone { phone ->
+        phone.vocabulary = listOf("Groq", "Siobhán O'Neill")
+        holdAndSpeak(phone)
+
+        assertEquals(
+            "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en&keyterm=Groq&keyterm=Siobh%C3%A1n%20O%27Neill",
+            phone.http.calls[0].url,
+        )
+
+        phone.vocabulary = listOf("Priya")
+        holdAndSpeak(phone)
+
+        assertEquals(
+            "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en&keyterm=Priya",
+            phone.http.calls[2].url,
+        )
     }
 }

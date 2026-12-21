@@ -32,9 +32,11 @@ import com.afkeyboard.pipeline.UrlConnectionHttp
 import com.afkeyboard.settings.ApiKeySettings
 import com.afkeyboard.settings.ApiKeyStore
 import com.afkeyboard.settings.SettingsStore
+import com.afkeyboard.settings.VocabularyStore
 
 private enum class Tab(val label: String) {
     HOME("Home"),
+    VOCABULARY("Vocabulary"),
     SETTINGS("Settings"),
 }
 
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val apiKeySettings = ApiKeySettings(ApiKeyStore(this), ApiKeyChecker(UrlConnectionHttp))
         val settingsStore = SettingsStore(this)
+        val vocabularyStore = VocabularyStore(this)
 
         setContent {
             AFKeyboardTheme {
@@ -99,6 +102,10 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = { currentTab = Tab.SETTINGS },
                             onAllowMicrophone = { askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
                             onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            modifier = contentModifier,
+                        )
+                        Tab.VOCABULARY -> VocabularyScreen(
+                            vocabularyStore = vocabularyStore,
                             modifier = contentModifier,
                         )
                         Tab.SETTINGS -> SettingsScreen(

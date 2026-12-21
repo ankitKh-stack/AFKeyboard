@@ -42,6 +42,7 @@ import com.afkeyboard.pipeline.DictationPipeline
 import com.afkeyboard.pipeline.UrlConnectionHttp
 import com.afkeyboard.settings.ApiKeyStore
 import com.afkeyboard.settings.SettingsStore
+import com.afkeyboard.settings.VocabularyStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,7 +96,12 @@ class BubbleService : AccessibilityService() {
 
     private val dictation by lazy {
         val keys = ApiKeyStore(this)
-        val pipeline = DictationPipeline(keepingRecordings(this, UrlConnectionHttp)) { withContext(Dispatchers.IO) { keys.load() } }
+        val vocabulary = VocabularyStore(this)
+        val pipeline = DictationPipeline(
+            keepingRecordings(this, UrlConnectionHttp),
+            loadKeys = { withContext(Dispatchers.IO) { keys.load() } },
+            loadVocabulary = { withContext(Dispatchers.IO) { vocabulary.load() } },
+        )
         Dictation(
             scope, PhoneMicrophone, pipeline, ::insert, ::copy, ::show,
             now = SystemClock::elapsedRealtime,

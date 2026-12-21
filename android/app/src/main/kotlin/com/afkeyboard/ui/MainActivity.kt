@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.afkeyboard.AppRuntime
+import com.afkeyboard.R
 import com.afkeyboard.dictation.Look
 import com.afkeyboard.pipeline.ApiKeyChecker
 import com.afkeyboard.pipeline.UrlConnectionHttp
@@ -72,13 +73,30 @@ class MainActivity : ComponentActivity() {
     private var activityResumed by mutableStateOf(false)
     private var resumeTick by mutableIntStateOf(0)
 
+    private val setupPrefs by lazy { getSharedPreferences("setup_state", MODE_PRIVATE) }
+
     private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         microphoneOn = granted
         if (granted) {
             microphonePermanentlyDenied = false
-        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            microphonePermanentlyDenied = true
+            setupPrefs.edit().putBoolean(KEY_MIC_REQUESTED, false).apply()
+        } else {
+            setupPrefs.edit().putBoolean(KEY_MIC_REQUESTED, true).apply()
+            microphonePermanentlyDenied = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    private fun refreshPermissions() {
+        microphoneOn = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (microphoneOn) {
+            microphonePermanentlyDenied = false
+            setupPrefs.edit().putBoolean(KEY_MIC_REQUESTED, false).apply()
+        } else if (setupPrefs.getBoolean(KEY_MIC_REQUESTED, false)) {
+            microphonePermanentlyDenied = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        }
+        accessibilityOn = getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == packageName }
     }
 
     private fun openAppSettings() {
@@ -88,6 +106,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        refreshPermissions()
         val apiKeySettings = ApiKeySettings(ApiKeyStore(this), ApiKeyChecker(UrlConnectionHttp, AppRuntime.problems))
         val settingsStore = SettingsStore(this)
         val vocabularyStore = VocabularyStore(this)
@@ -99,36 +118,38 @@ class MainActivity : ComponentActivity() {
                 var currentTab by rememberSaveable { mutableStateOf(Tab.HOME) }
                 var hasKeys by remember { mutableStateOf<Boolean?>(null) }
                 var appSettings by remember { mutableStateOf<AppSettings?>(null) }
-                var showSetup by rememberSaveable { mutableStateOf<Boolean?>(null) }
                 val recovery by AppRuntime.recovery.collectAsState()
                 var recoveryBanner by remember { mutableStateOf<BannerMessage?>(null) }
                 var problemDetailsCopied by remember { mutableStateOf(false) }
 
                 LaunchedEffect(apiKeySettings, settingsStore, resumeTick) {
-                    val keysPresent = apiKeySettings.load() != null
-                    val loadedSettings = withContext(Dispatchers.IO) { settingsStore.load() }
-                    hasKeys = keysPresent
-                    appSettings = loadedSettings
-                    if (showSetup == null) {
-                        showSetup = shouldOpenSetup(
-                            setupCompleted = loadedSettings.setupCompleted,
-                            hasKeys = keysPresent,
-                            microphoneOn = microphoneOn,
-                            accessibilityOn = accessibilityOn,
-                        )
-                    }
+                    hasKeys = apiKeySettings.load() != null
+                    appSettings = withContext(Dispatchers.IO) { settingsStore.load() }
                 }
 
-                if (showSetup == true && hasKeys != null) {
+                val keysLoaded = hasKeys
+                val settingsLoaded = appSettings
+                val showSetup = if (keysLoaded != null && settingsLoaded != null) {
+                    shouldOpenSetup(
+                        setupCompleted = settingsLoaded.setupCompleted,
+                        hasKeys = keysLoaded,
+                        microphoneOn = microphoneOn,
+                        accessibilityOn = accessibilityOn,
+                    )
+                } else {
+                    null
+                }
+
+                if (showSetup == true && keysLoaded != null) {
                     SetupScreen(
                         initialStep = initialSetupStep(
-                            hasKeys = hasKeys == true,
+                            hasKeys = keysLoaded,
                             microphoneOn = microphoneOn,
                             accessibilityOn = accessibilityOn,
                         ),
                         apiKeySettings = apiKeySettings,
                         vocabularyStore = vocabularyStore,
-                        hasKeys = hasKeys == true,
+                        hasKeys = keysLoaded,
                         microphoneOn = microphoneOn,
                         microphonePermanentlyDenied = microphonePermanentlyDenied,
                         accessibilityOn = accessibilityOn,
@@ -141,7 +162,6 @@ class MainActivity : ComponentActivity() {
                             val current = appSettings ?: AppSettings.DEFAULT
                             val updated = current.copy(setupCompleted = true)
                             appSettings = updated
-                            showSetup = false
                             scope.launch(Dispatchers.IO) {
                                 runCatching { settingsStore.save(updated) }
                             }
@@ -182,10 +202,10 @@ class MainActivity : ComponentActivity() {
                                         recoveryBanner = when (look) {
                                             Look.COPIED, Look.COPIED_FIELD_CHANGED, Look.NOT_CLEANED ->
                                                 BannerMessage("Copied to clipboard.", BannerKind.SUCCESS)
-                                            Look.NO_CONNECTION -> BannerMessage("No connection", BannerKind.ERROR)
-                                            Look.BAD_API_KEY -> BannerMessage("Check API key", BannerKind.ERROR)
-                                            Look.SERVICE_ERROR -> BannerMessage("Speech service error", BannerKind.ERROR)
-                                            Look.NOTHING_HEARD -> BannerMessage("Didn't catch that", BannerKind.NOTE)
+                                            Look.NO_CONNECTION -> BannerMessage(getString(R.string.bubble_no_connection), BannerKind.ERROR)
+                                            Look.BAD_API_KEY -> BannerMessage(getString(R.string.bubble_check_api_key), BannerKind.ERROR)
+                                            Look.SERVICE_ERROR -> BannerMessage(getString(R.string.bubble_service_error), BannerKind.ERROR)
+                                            Look.NOTHING_HEARD -> BannerMessage(getString(R.string.bubble_nothing_heard), BannerKind.NOTE)
                                             else -> null
                                         }
                                     }
@@ -231,17 +251,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        microphoneOn = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (microphoneOn) microphonePermanentlyDenied = false
-        accessibilityOn = getSystemService(AccessibilityManager::class.java)
-            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.packageName == packageName }
+        refreshPermissions()
         resumeTick++
     }
 
     override fun onPause() {
         activityResumed = false
         super.onPause()
+    }
+
+    private companion object {
+        const val KEY_MIC_REQUESTED = "mic_permission_requested"
     }
 }
 

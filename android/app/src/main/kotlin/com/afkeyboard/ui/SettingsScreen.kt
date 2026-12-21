@@ -227,7 +227,7 @@ private fun KeyField(
     )
 }
 
-private val KeyCheckStatus.label
+internal val KeyCheckStatus.label
     get() = when (this) {
         KeyCheckStatus.ACCEPTED -> "Accepted"
         KeyCheckStatus.REJECTED -> "Wrong key"

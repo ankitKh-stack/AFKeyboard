@@ -142,8 +142,9 @@ class Dictation(
     /**
      * Retries the last failed Dictation. From the bubble ([copyOnly] = false), inserts if the original field
      * still has the cursor and copies otherwise; from Home ([copyOnly] = true), always copies.
+     * [onResult] receives null if the retry was cancelled before finishing.
      */
-    fun retry(copyOnly: Boolean = false, onResult: ((Look) -> Unit)? = null) {
+    fun retry(copyOnly: Boolean = false, onResult: ((Look?) -> Unit)? = null) {
         val wav = failedAudio ?: return
         if (bubble.look.active) return
         val target = failedTargetField
@@ -151,17 +152,18 @@ class Dictation(
         retryingFromHome = copyOnly
         become(Look.THINKING)
         job = scope.launch {
+            var outcome: Look? = null
             val result = try {
-                process(wav, target, copyOnly)
+                process(wav, target, copyOnly).also { outcome = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 problems?.record(ProblemStep.INSERTION, ProblemKind.UNEXPECTED_ERROR)
-                Look.SERVICE_ERROR
+                Look.SERVICE_ERROR.also { outcome = it }
             } finally {
                 retryingFromHome = false
+                onResult?.invoke(outcome)
             }
-            onResult?.invoke(result)
             finishMessage(result)
         }
     }
@@ -229,6 +231,9 @@ class Dictation(
             return Look.NO_SOUND
         }
         if (audio.all { chunk -> chunk.all { it in -NO_SIGNAL_PEAK..NO_SIGNAL_PEAK } }) {
+            failedAudio = null
+            failedTargetField = null
+            lastText = null
             problems?.record(ProblemStep.MICROPHONE, ProblemKind.NO_SOUND)
             return Look.NO_SOUND
         }
@@ -238,6 +243,7 @@ class Dictation(
     private suspend fun process(wav: ByteArray, target: Any?, copyOnly: Boolean): Look {
         val result = pipeline.run(wav)
         if (result.failure != null) {
+            lastText = null
             return when (result.failure) {
                 PipelineFailure.NOTHING_HEARD -> {
                     failedAudio = null

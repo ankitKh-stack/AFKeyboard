@@ -4,6 +4,7 @@ package com.afkeyboard.dictation
 
 import android.text.InputType
 import com.afkeyboard.FakeHttp
+import com.afkeyboard.diagnostics.ProblemLog
 import com.afkeyboard.dictation.Look.BAD_API_KEY
 import com.afkeyboard.dictation.Look.COPIED
 import com.afkeyboard.dictation.Look.COPIED_FIELD_CHANGED
@@ -60,6 +61,7 @@ class DictationTest {
         val inserted = mutableListOf<String>()
         val copied = mutableListOf<String>()
         val shown = mutableListOf<Bubble>()
+        val problems = ProblemLog()
         var recovery = RecoveryState()
         val bubble get() = shown.lastOrNull() ?: Bubble(false, READY)
         val looks get() = shown.map { it.look }.fold(listOf<Look>()) { all, look -> if (all.lastOrNull() == look) all else all + look }
@@ -73,11 +75,12 @@ class DictationTest {
                     try { for (chunk in audio) emit(chunk) } finally { micOpen = false }
                 }
             },
-            DictationPipeline(http, { keys }, { vocabulary }),
+            DictationPipeline(http, { keys }, { vocabulary }, problems),
             { text -> fieldTakesText.also { if (it) inserted += text } },
             { copied += it },
             { shown += it },
             now = { test.currentTime },
+            problems = problems,
             onRecovery = { recovery = it },
         )
     }
@@ -919,27 +922,20 @@ class DictationTest {
     }
 
     @Test
-    fun `a drag or cancel does not lose failed audio or last text`() = phone { phone ->
+    fun `a drag or cancel does not lose failed audio or last text, but the next processed Dictation clears them`() = phone { phone ->
         // Produce last text
         holdAndSpeak(phone)
         assertTrue(phone.recovery.canCopy)
+        assertFalse(phone.recovery.canRetry)
 
-        // Then fail a Dictation so failedAudio is also present
-        phone.http.deepgram = { throw IOException("offline") }
-        holdAndSpeak(phone)
-        assertTrue(phone.recovery.canRetry)
-        assertTrue(phone.recovery.canCopy)
-
-        // Drag the bubble
+        // Drag and cancel while listening do not lose lastText
         phone.dictation.press()
         advanceTimeBy(100)
         assertTrue(phone.dictation.move(50f))
         phone.dictation.release()
         runCurrent()
-        assertTrue(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
 
-        // Cancel while recording
         phone.dictation.press()
         advanceTimeBy(450)
         phone.audio.trySend(shortArrayOf(300))
@@ -947,13 +943,29 @@ class DictationTest {
         phone.dictation.cancel()
         phone.dictation.release()
         runCurrent()
-        assertTrue(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
 
-        // Both copy and retry still work
-        assertTrue(phone.dictation.copyLast())
-        assertEquals(listOf("The build is failing."), phone.copied)
+        // Processing a new Dictation that fails clears lastText and stores failedAudio
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+        assertTrue(phone.recovery.canRetry)
+        assertFalse(phone.recovery.canCopy)
 
+        // Drag and cancel while listening or thinking do not lose failedAudio
+        phone.dictation.press()
+        advanceTimeBy(100)
+        assertTrue(phone.dictation.move(50f))
+        phone.dictation.release()
+        runCurrent()
+        assertTrue(phone.recovery.canRetry)
+
+        phone.http.deepgram = { delay(1_000); HttpAnswer(200, transcript("cancelled")) }
+        holdAndSpeak(phone)
+        phone.dictation.cancel()
+        runCurrent()
+        assertTrue(phone.recovery.canRetry)
+
+        // Retry still recovers the earlier failed audio
         phone.http.deepgram = { HttpAnswer(200, transcript("recovered")) }
         phone.http.groq = { HttpAnswer(200, cleaned("Recovered.")) }
         phone.dictation.retry(copyOnly = false)
@@ -961,5 +973,43 @@ class DictationTest {
         assertEquals(listOf("The build is failing.", "Recovered."), phone.inserted)
         assertFalse(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
+
+        // Processing a muted Dictation clears lastText
+        holdWithPeak(phone, 0)
+        assertFalse(phone.recovery.canCopy)
+        assertFalse(phone.recovery.canRetry)
+    }
+
+    @Test
+    fun `cancelling a Home retry invokes the callback with null so Home clears Retrying`() = phone { phone ->
+        phone.http.deepgram = { throw IOException("offline") }
+        holdAndSpeak(phone)
+        assertTrue(phone.recovery.canRetry)
+
+        phone.http.deepgram = { delay(1_000); HttpAnswer(200, transcript("recovered")) }
+        var callbackCalled = false
+        var callbackResult: Look? = COPIED
+        phone.dictation.retry(copyOnly = true) {
+            callbackCalled = true
+            callbackResult = it
+        }
+        runCurrent()
+        phone.dictation.cancel()
+        runCurrent()
+
+        assertTrue(callbackCalled)
+        assertEquals(null, callbackResult)
+        assertTrue(phone.recovery.canRetry)
+    }
+
+    @Test
+    fun `microphone and insertion issues are recorded in ProblemLog`() = phone { phone ->
+        holdWithPeak(phone, 0)
+        phone.fieldTakesText = false
+        holdAndSpeak(phone)
+
+        val report = phone.problems.formatReport("0.1", "15 (API 35)", "Pixel 8")
+        assertTrue(report.contains("microphone | no-sound"))
+        assertTrue(report.contains("insertion | unexpected-error"))
     }
 }

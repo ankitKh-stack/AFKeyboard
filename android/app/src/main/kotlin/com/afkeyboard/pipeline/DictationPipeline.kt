@@ -121,22 +121,28 @@ class DictationPipeline(
 
     private class HttpStatusException(val status: Int) : IOException("HTTP $status")
 
+    private data class ClassifiedFailure(
+        val failure: PipelineFailure,
+        val kind: ProblemKind,
+        val httpStatus: Int? = null,
+    )
+
     private companion object {
         val cleanupPrompt by lazy {
             DictationPipeline::class.java.getResourceAsStream("/cleanup-prompt.txt")!!.use { it.readBytes().decodeToString() }
         }
 
-        fun classify(e: Exception): Triple<PipelineFailure, ProblemKind, Int?> = when (e) {
+        fun classify(e: Exception): ClassifiedFailure = when (e) {
             is HttpStatusException -> if (e.status == 401) {
-                Triple(PipelineFailure.BAD_API_KEY, ProblemKind.BAD_API_KEY, e.status)
+                ClassifiedFailure(PipelineFailure.BAD_API_KEY, ProblemKind.BAD_API_KEY, e.status)
             } else {
-                Triple(PipelineFailure.SERVICE_ERROR, ProblemKind.SERVICE_ERROR, e.status)
+                ClassifiedFailure(PipelineFailure.SERVICE_ERROR, ProblemKind.SERVICE_ERROR, e.status)
             }
-            is SocketTimeoutException -> Triple(PipelineFailure.NO_CONNECTION, ProblemKind.TIMEOUT, null)
-            is IOException -> Triple(PipelineFailure.NO_CONNECTION, ProblemKind.NO_CONNECTION, null)
+            is SocketTimeoutException -> ClassifiedFailure(PipelineFailure.NO_CONNECTION, ProblemKind.TIMEOUT)
+            is IOException -> ClassifiedFailure(PipelineFailure.NO_CONNECTION, ProblemKind.NO_CONNECTION)
             is JSONException, is ClassCastException, is NullPointerException ->
-                Triple(PipelineFailure.SERVICE_ERROR, ProblemKind.INVALID_RESPONSE, null)
-            else -> Triple(PipelineFailure.SERVICE_ERROR, ProblemKind.SERVICE_ERROR, null)
+                ClassifiedFailure(PipelineFailure.SERVICE_ERROR, ProblemKind.INVALID_RESPONSE)
+            else -> ClassifiedFailure(PipelineFailure.SERVICE_ERROR, ProblemKind.SERVICE_ERROR)
         }
     }
 }

@@ -10,10 +10,8 @@ enum class ProblemStep(val label: String) {
     SPEECH_TO_TEXT("speech-to-text"),
     CLEANUP("cleanup"),
     INSERTION("insertion"),
-    COPY("copy"),
     KEY_CHECK_DEEPGRAM("key-check-deepgram"),
     KEY_CHECK_GROQ("key-check-groq"),
-    SETTINGS_SAVE("settings-save"),
 }
 
 enum class ProblemKind(val label: String) {
@@ -25,8 +23,6 @@ enum class ProblemKind(val label: String) {
     NOTHING_HEARD("nothing-heard"),
     NO_SOUND("no-sound"),
     MIC_FAILED("mic-failed"),
-    CLIPBOARD_BLOCKED("clipboard-blocked"),
-    STORAGE_ERROR("storage-error"),
     UNEXPECTED_ERROR("unexpected-error"),
 }
 

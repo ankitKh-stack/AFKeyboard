@@ -18,13 +18,13 @@ object AppRuntime {
     val recovery: StateFlow<RecoveryState> = _recovery.asStateFlow()
 
     @Volatile
-    private var retryHandler: (((Look) -> Unit) -> Unit)? = null
+    private var retryHandler: (((Look?) -> Unit) -> Unit)? = null
 
     @Volatile
     private var copyHandler: (() -> Boolean)? = null
 
     fun attach(
-        onRetry: ((Look) -> Unit) -> Unit,
+        onRetry: ((Look?) -> Unit) -> Unit,
         onCopy: () -> Boolean,
     ) {
         retryHandler = onRetry
@@ -41,7 +41,7 @@ object AppRuntime {
         _recovery.value = state
     }
 
-    fun retryFromHome(onResult: (Look) -> Unit): Boolean {
+    fun retryFromHome(onResult: (Look?) -> Unit): Boolean {
         val handler = retryHandler ?: return false
         handler(onResult)
         return true

@@ -340,7 +340,7 @@ private fun ProviderKeyBlock(
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         label = { Text(fieldLabel) },
-        supportingText = status?.let { { Text(it.setupLabel) } },
+        supportingText = status?.let { { Text(it.label) } },
         isError = status == KeyCheckStatus.REJECTED,
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
@@ -437,14 +437,16 @@ private fun MicrophoneSetupStep(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "Microphone level",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.primaryInk,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 AFBadge(
                     text = if (heardSound) "Hearing you" else "Say a few words",
@@ -456,7 +458,7 @@ private fun MicrophoneSetupStep(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.mutedText,
             )
-            MicrophoneLevelMeter(level = level)
+            MicrophoneLevelMeter(level = level, heardSound = heardSound)
             if (micError) {
                 AFBanner(
                     BannerMessage(
@@ -482,15 +484,20 @@ private fun MicrophoneSetupStep(
 }
 
 @Composable
-private fun MicrophoneLevelMeter(level: Float) {
+private fun MicrophoneLevelMeter(level: Float, heardSound: Boolean) {
     val colors = LocalAFColors.current
     val bars = 16
     val lit = (level * bars).toInt().coerceIn(0, bars)
-    val percent = (level * 100).toInt().coerceIn(0, 100)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "Microphone input level $percent percent" },
+            .semantics {
+                contentDescription = if (heardSound) {
+                    "Microphone level meter, hearing your voice"
+                } else {
+                    "Microphone level meter, quiet"
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (i in 0 until bars) {
@@ -798,6 +805,7 @@ private fun PracticeSetupStep(
 
     AFPrimaryButton(
         text = "Finish setup",
+        enabled = ready,
         onClick = onFinish,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -807,10 +815,3 @@ private fun PracticeSetupStep(
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-private val KeyCheckStatus.setupLabel
-    get() = when (this) {
-        KeyCheckStatus.ACCEPTED -> "Accepted"
-        KeyCheckStatus.REJECTED -> "Wrong key"
-        KeyCheckStatus.UNREACHABLE -> "Couldn't check. Check your internet and try again."
-    }

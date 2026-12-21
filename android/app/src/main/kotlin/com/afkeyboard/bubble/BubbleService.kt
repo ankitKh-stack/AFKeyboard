@@ -70,7 +70,7 @@ class BubbleService : AccessibilityService() {
     private var fieldSession = 0L
     private var bubbleX = 0
     private var bubbleY = 0
-    private var cancelOnLeft = true
+    private var accessoryOnLeft = true
     private var overCancel = false
         set(value) {
             if (field == value) return
@@ -252,7 +252,7 @@ class BubbleService : AccessibilityService() {
         textSize = 16f
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
-            cornerRadius = dp(CANCEL_SIZE_DP / 2).toFloat()
+            cornerRadius = dp(ACCESSORY_SIZE_DP / 2).toFloat()
             setColor(Color.parseColor(COLOR_NEUTRAL))
         }
         visibility = View.GONE
@@ -267,7 +267,7 @@ class BubbleService : AccessibilityService() {
         setPadding(dp(14), 0, dp(14), 0)
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
-            cornerRadius = dp(CANCEL_SIZE_DP / 2).toFloat()
+            cornerRadius = dp(ACCESSORY_SIZE_DP / 2).toFloat()
             setColor(Color.parseColor(COLOR_NEUTRAL))
         }
         visibility = View.GONE
@@ -353,17 +353,17 @@ class BubbleService : AccessibilityService() {
             val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
             container.addView(bubbleView, bubbleLp)
         }
-        if (cancelView.parent != null && retryView.parent != null && wantLeft == cancelOnLeft) return
-        cancelOnLeft = wantLeft
+        if (cancelView.parent != null && retryView.parent != null && wantLeft == accessoryOnLeft) return
+        accessoryOnLeft = wantLeft
         if (cancelView.parent != null) container.removeView(cancelView)
         if (retryView.parent != null) container.removeView(retryView)
-        val cancelLp = LinearLayout.LayoutParams(dp(CANCEL_SIZE_DP), dp(CANCEL_SIZE_DP)).apply {
-            if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
+        val cancelLp = LinearLayout.LayoutParams(dp(ACCESSORY_SIZE_DP), dp(ACCESSORY_SIZE_DP)).apply {
+            if (accessoryOnLeft) marginEnd = dp(ACCESSORY_GAP_DP) else marginStart = dp(ACCESSORY_GAP_DP)
         }
-        val retryLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(CANCEL_SIZE_DP)).apply {
-            if (cancelOnLeft) marginEnd = dp(CANCEL_GAP_DP) else marginStart = dp(CANCEL_GAP_DP)
+        val retryLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(ACCESSORY_SIZE_DP)).apply {
+            if (accessoryOnLeft) marginEnd = dp(ACCESSORY_GAP_DP) else marginStart = dp(ACCESSORY_GAP_DP)
         }
-        if (cancelOnLeft) {
+        if (accessoryOnLeft) {
             container.addView(cancelView, 0, cancelLp)
             container.addView(retryView, 1, retryLp)
         } else {
@@ -403,11 +403,11 @@ class BubbleService : AccessibilityService() {
 
     private fun updateLayoutParams() {
         val leftAccessoryOffset = when {
-            !cancelOnLeft -> 0
-            cancelView.visibility == View.VISIBLE -> dp(CANCEL_SIZE_DP + CANCEL_GAP_DP)
+            !accessoryOnLeft -> 0
+            cancelView.visibility == View.VISIBLE -> dp(ACCESSORY_SIZE_DP + ACCESSORY_GAP_DP)
             retryView.visibility == View.VISIBLE -> {
                 retryView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                retryView.measuredWidth + dp(CANCEL_GAP_DP)
+                retryView.measuredWidth + dp(ACCESSORY_GAP_DP)
             }
             else -> 0
         }
@@ -428,8 +428,8 @@ class BubbleService : AccessibilityService() {
         const val KEY_X = "x"
         const val KEY_Y = "y"
         const val BUBBLE_SIZE_DP = 56
-        const val CANCEL_SIZE_DP = 44
-        const val CANCEL_GAP_DP = 8
+        const val ACCESSORY_SIZE_DP = 44
+        const val ACCESSORY_GAP_DP = 8
         const val COLOR_NEUTRAL = "#343a3f"
         const val COLOR_LISTENING = "#e54d12"
         const val COLOR_DANGER = "#b42318"

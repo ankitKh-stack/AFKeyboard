@@ -41,10 +41,12 @@ import com.afkeyboard.dictation.Look
 import com.afkeyboard.pipeline.DictationPipeline
 import com.afkeyboard.pipeline.UrlConnectionHttp
 import com.afkeyboard.settings.ApiKeyStore
+import com.afkeyboard.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 
@@ -54,6 +56,7 @@ class BubbleService : AccessibilityService() {
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
+    private val settings by lazy { SettingsStore(this) }
     private val bubbleView by lazy { makeBubbleView() }
     private val cancelView by lazy { makeCancelView() }
     private val container by lazy { makeContainer() }
@@ -205,10 +208,16 @@ class BubbleService : AccessibilityService() {
         }
     }
 
-    private fun vibrate() = getSystemService(Vibrator::class.java).vibrate(
-        VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK),
-        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY), // the default, touch, is dropped from the background
-    )
+    private fun vibrate() {
+        scope.launch {
+            if (withContext(Dispatchers.IO) { settings.load().vibrationEnabled }) {
+                getSystemService(Vibrator::class.java).vibrate(
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY), // the default, touch, is dropped from the background
+                )
+            }
+        }
+    }
 
     private fun makeContainer() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL

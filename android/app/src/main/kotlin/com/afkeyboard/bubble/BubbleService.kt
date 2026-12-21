@@ -2,6 +2,7 @@ package com.afkeyboard.bubble
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -11,9 +12,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
-import android.graphics.Color
+import android.database.ContentObserver
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.os.Handler
@@ -23,15 +24,22 @@ import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.afkeyboard.AppRuntime
@@ -51,21 +59,70 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** Floats the bubble beside the keyboard, and gives [Dictation] the phone's microphone and text field. */
 class BubbleService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
     private val settings by lazy { SettingsStore(this) }
+
+    private val fontSemiBold: Typeface by lazy { resources.getFont(R.font.familjen_grotesk_semibold) }
+    private val fontBold: Typeface by lazy { resources.getFont(R.font.familjen_grotesk_bold) }
+
+    // Bubble content faces
+    private val idleFace by lazy { IdleKeycapFace(this) }
+    private val listeningLed by lazy { ListeningLedView(this) }
+    private val waveformView by lazy { WaveformView(this) }
+    private val lockIcon by lazy { BubbleIconView(this, BubbleIconKind.LOCK, 15f) }
+    private val countdownText by lazy {
+        TextView(this).apply {
+            typeface = fontBold
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            fontFeatureSettings = "tnum"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+    private val listeningFace by lazy { makeListeningFace() }
+    private val thinkingDots by lazy { ThinkingDotsView(this) }
+    private val thinkingFace by lazy { makeThinkingFace() }
+    private val errorIcon by lazy { BubbleIconView(this, BubbleIconKind.ERROR_X, 17f) }
+    private val clipboardIcon by lazy { BubbleIconView(this, BubbleIconKind.CLIPBOARD, 16f) }
+    private val infoIcon by lazy { BubbleIconView(this, BubbleIconKind.INFO, 16f) }
+    private val messageText by lazy {
+        TextView(this).apply {
+            typeface = fontSemiBold
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+    private val messageFace by lazy { makeMessageFace() }
+
     private val bubbleView by lazy { makeBubbleView() }
+    private val cancelIcon by lazy { BubbleIconView(this, BubbleIconKind.CLOSE, 18f) }
     private val cancelView by lazy { makeCancelView() }
+    private val retryIcon by lazy { BubbleIconView(this, BubbleIconKind.RETRY, 15f) }
+    private val retryLabel by lazy {
+        TextView(this).apply {
+            text = getString(R.string.bubble_retry)
+            typeface = fontSemiBold
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
     private val retryView by lazy { makeRetryView() }
     private val container by lazy { makeContainer() }
     private val layoutParams by lazy { makeLayoutParams() }
 
     private var attached = false
+    private var currentBubble = Bubble(visible = false, Look.READY)
     private var lastLook = Look.READY
     private var fieldSession = 0L
     private var bubbleX = 0
@@ -78,6 +135,7 @@ class BubbleService : AccessibilityService() {
             updateCancelAppearance()
         }
     private var receiversRegistered = false
+    private var palette = BubblePalette.Light
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -96,6 +154,10 @@ class BubbleService : AccessibilityService() {
         }
     }
 
+    private val animationScaleObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) = syncAnimationsEnabled()
+    }
+
     private val dictation by lazy {
         val keys = ApiKeyStore(this)
         val vocabulary = VocabularyStore(this)
@@ -111,6 +173,7 @@ class BubbleService : AccessibilityService() {
             dragDistance = ViewConfiguration.get(this).scaledTouchSlop.toFloat(),
             problems = AppRuntime.problems,
             onRecovery = AppRuntime::updateRecovery,
+            onLevel = { level -> waveformView.setLevel(level) },
         )
     }
 
@@ -126,6 +189,8 @@ class BubbleService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        palette = currentPalette()
+        syncAnimationsEnabled()
         loadPosition()
         AppRuntime.attach(
             onRetry = { onResult -> dictation.retry(copyOnly = true, onResult = onResult) },
@@ -133,7 +198,12 @@ class BubbleService : AccessibilityService() {
         )
         if (!receiversRegistered) {
             registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
-            audioManager.registerAudioRecordingCallback(recordingCallback, Handler(Looper.getMainLooper()))
+            audioManager.registerAudioRecordingCallback(recordingCallback, mainHandler)
+            contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                animationScaleObserver,
+            )
             receiversRegistered = true
         }
         updateField()
@@ -144,15 +214,22 @@ class BubbleService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        palette = currentPalette(newConfig)
+        syncAnimationsEnabled()
         clampPosition()
-        if (attached) applyLayout()
+        if (attached) {
+            renderBubble(currentBubble)
+            applyLayout()
+        }
     }
 
     override fun onDestroy() {
         AppRuntime.detach()
+        thinkingDots.setRunning(false)
         if (receiversRegistered) {
             unregisterReceiver(screenOffReceiver)
             audioManager.unregisterAudioRecordingCallback(recordingCallback)
+            contentResolver.unregisterContentObserver(animationScaleObserver)
             receiversRegistered = false
         }
         scope.cancel()
@@ -187,36 +264,17 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun show(bubble: Bubble) {
-        val (text, description, color) = when (bubble.look) {
-            Look.READY, Look.STARTING -> Triple("●", R.string.bubble_ready, COLOR_NEUTRAL)
-            Look.LISTENING -> Triple(bubble.countdown?.toString() ?: "●", R.string.bubble_listening, COLOR_LISTENING) // orange means only this
-            Look.THINKING -> Triple("•••", R.string.bubble_thinking, COLOR_NEUTRAL)
-            Look.COPIED -> Triple(getString(R.string.bubble_copied), R.string.bubble_copied, COLOR_NEUTRAL)
-            Look.COPIED_FIELD_CHANGED -> Triple(getString(R.string.bubble_copied_field_changed), R.string.bubble_copied_field_changed, COLOR_NEUTRAL)
-            Look.NOT_CLEANED -> Triple(getString(R.string.bubble_not_cleaned), R.string.bubble_not_cleaned, COLOR_NEUTRAL)
-            Look.NO_SOUND -> Triple(getString(R.string.bubble_no_sound), R.string.bubble_no_sound, COLOR_DANGER)
-            Look.NOTHING_HEARD -> Triple(getString(R.string.bubble_nothing_heard), R.string.bubble_nothing_heard, COLOR_DANGER)
-            Look.NO_CONNECTION -> Triple(getString(R.string.bubble_no_connection), R.string.bubble_no_connection, COLOR_DANGER)
-            Look.BAD_API_KEY -> Triple(getString(R.string.bubble_check_api_key), R.string.bubble_check_api_key, COLOR_DANGER)
-            Look.SERVICE_ERROR -> Triple(getString(R.string.bubble_service_error), R.string.bubble_service_error, COLOR_DANGER)
-        }
-        bubbleView.text = text
-        bubbleView.contentDescription = getString(description)
-        (bubbleView.background as GradientDrawable).setColor(Color.parseColor(color))
-
-        val showCancel = bubble.look.active
-        cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
-        if (!showCancel) overCancel = false
-
-        retryView.visibility = if (bubble.look.retryable) View.VISIBLE else View.GONE
+        currentBubble = bubble
+        palette = currentPalette()
+        syncAnimationsEnabled()
+        renderBubble(bubble)
 
         if (bubble.look == Look.LISTENING && lastLook != Look.LISTENING) vibrate()
         lastLook = bubble.look
 
         if (bubble.visible) {
             clampPosition()
-            arrangeChildren()
-            updateLayoutParams()
+            applyLayout()
             if (!attached) {
                 windowManager.addView(container, layoutParams)
                 attached = true
@@ -224,9 +282,129 @@ class BubbleService : AccessibilityService() {
                 windowManager.updateViewLayout(container, layoutParams)
             }
         } else if (attached) {
+            thinkingDots.setRunning(false)
             windowManager.removeView(container)
             attached = false
         }
+    }
+
+    private fun renderBubble(bubble: Bubble) {
+        val d = resources.displayMetrics.density
+        idleFace.applyPalette(palette)
+        listeningLed.applyPalette(palette)
+        waveformView.applyPalette(palette)
+        lockIcon.tint = palette.primaryInk
+        countdownText.setTextColor(palette.primaryInk)
+        thinkingDots.applyPalette(palette)
+        retryIcon.tint = palette.retryInk
+        retryLabel.setTextColor(palette.retryInk)
+        retryView.background = keycapBackground(d, palette.retryFill, palette.retryFill, palette.retryBase, 14f, 2f)
+
+        idleFace.visibility = View.GONE
+        listeningFace.visibility = View.GONE
+        thinkingFace.visibility = View.GONE
+        messageFace.visibility = View.GONE
+        thinkingDots.setRunning(false)
+
+        when (bubble.look) {
+            Look.READY, Look.STARTING -> {
+                idleFace.visibility = View.VISIBLE
+                bubbleView.minimumWidth = dp(BUBBLE_SIZE_DP)
+                bubbleView.minimumHeight = dp(BUBBLE_SIZE_DP)
+                bubbleView.setPadding(0, 0, 0, 0)
+                bubbleView.background = keycapBackground(d, palette.keytopFill, palette.keytopBorder, palette.keyBase, 16f, 3f)
+            }
+            Look.LISTENING -> {
+                listeningFace.visibility = View.VISIBLE
+                lockIcon.visibility = if (bubble.handsFree) View.VISIBLE else View.GONE
+                val countdown = bubble.countdown
+                if (countdown != null) {
+                    countdownText.text = "${countdown}s"
+                    countdownText.visibility = View.VISIBLE
+                } else {
+                    countdownText.visibility = View.GONE
+                }
+                bubbleView.minimumWidth = dp(BUBBLE_SIZE_DP)
+                bubbleView.minimumHeight = dp(PILL_MIN_HEIGHT_DP)
+                bubbleView.setPadding(dp(16), dp(10), dp(16), dp(11))
+                bubbleView.background = keycapBackground(d, palette.keytopFill, palette.keytopBorder, palette.keyBase, 16f, 1f)
+            }
+            Look.THINKING -> {
+                thinkingFace.visibility = View.VISIBLE
+                thinkingDots.setRunning(bubble.visible)
+                bubbleView.minimumWidth = dp(72)
+                bubbleView.minimumHeight = dp(PILL_MIN_HEIGHT_DP)
+                bubbleView.setPadding(dp(18), dp(10), dp(18), dp(12))
+                bubbleView.background = keycapBackground(d, palette.keytopFill, palette.keytopBorder, palette.keyBase, 16f, 2f)
+            }
+            Look.COPIED, Look.COPIED_FIELD_CHANGED, Look.NOT_CLEANED -> {
+                messageFace.visibility = View.VISIBLE
+                errorIcon.visibility = View.GONE
+                val isClipboard = bubble.look != Look.NOT_CLEANED
+                clipboardIcon.visibility = if (isClipboard) View.VISIBLE else View.GONE
+                infoIcon.visibility = if (isClipboard) View.GONE else View.VISIBLE
+                clipboardIcon.tint = palette.noteInk
+                infoIcon.tint = palette.noteInk
+                messageText.setTextColor(palette.noteInk)
+                messageText.text = getString(messageStringRes(bubble.look))
+                bubbleView.minimumWidth = dp(BUBBLE_SIZE_DP)
+                bubbleView.minimumHeight = dp(ACCESSORY_SIZE_DP)
+                bubbleView.setPadding(dp(14), dp(10), dp(14), dp(10))
+                bubbleView.background = keycapBackground(d, palette.noteFill, palette.noteBorder, null, 14f, 0f)
+            }
+            Look.NO_SOUND, Look.NOTHING_HEARD, Look.NO_CONNECTION, Look.BAD_API_KEY, Look.SERVICE_ERROR -> {
+                messageFace.visibility = View.VISIBLE
+                errorIcon.visibility = View.VISIBLE
+                clipboardIcon.visibility = View.GONE
+                infoIcon.visibility = View.GONE
+                errorIcon.tint = palette.errorInk
+                messageText.setTextColor(palette.errorInk)
+                messageText.text = getString(messageStringRes(bubble.look))
+                bubbleView.minimumWidth = dp(BUBBLE_SIZE_DP)
+                bubbleView.minimumHeight = dp(ACCESSORY_SIZE_DP)
+                bubbleView.setPadding(dp(14), dp(10), dp(14), dp(10))
+                bubbleView.background = keycapBackground(d, palette.errorFill, palette.errorBorder, null, 14f, 0f)
+            }
+        }
+
+        val showCancel = bubble.look.active
+        cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
+        if (!showCancel) overCancel = false
+        updateCancelAppearance()
+
+        retryView.visibility = if (bubble.look.retryable) View.VISIBLE else View.GONE
+
+        bubbleView.contentDescription = descriptionFor(bubble)
+        bubbleView.elevation = dp(4).toFloat()
+        cancelView.elevation = dp(3).toFloat()
+        retryView.elevation = dp(3).toFloat()
+    }
+
+    private fun messageStringRes(look: Look) = when (look) {
+        Look.COPIED -> R.string.bubble_copied
+        Look.COPIED_FIELD_CHANGED -> R.string.bubble_copied_field_changed
+        Look.NOT_CLEANED -> R.string.bubble_not_cleaned
+        Look.NO_SOUND -> R.string.bubble_no_sound
+        Look.NOTHING_HEARD -> R.string.bubble_nothing_heard
+        Look.NO_CONNECTION -> R.string.bubble_no_connection
+        Look.BAD_API_KEY -> R.string.bubble_check_api_key
+        Look.SERVICE_ERROR -> R.string.bubble_service_error
+        else -> R.string.bubble_ready
+    }
+
+    private fun descriptionFor(bubble: Bubble): String = when (bubble.look) {
+        Look.READY, Look.STARTING -> getString(R.string.bubble_ready)
+        Look.LISTENING -> {
+            val s = bubble.countdown
+            when {
+                bubble.handsFree && s != null -> getString(R.string.bubble_listening_hands_free_countdown, s)
+                s != null -> getString(R.string.bubble_listening_countdown, s)
+                bubble.handsFree -> getString(R.string.bubble_listening_hands_free)
+                else -> getString(R.string.bubble_listening)
+            }
+        }
+        Look.THINKING -> getString(R.string.bubble_thinking)
+        else -> getString(messageStringRes(bubble.look))
     }
 
     private fun vibrate() {
@@ -243,45 +421,147 @@ class BubbleService : AccessibilityService() {
     private fun makeContainer() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+        clipToPadding = false
     }
 
-    private fun makeCancelView() = TextView(this).apply {
-        text = "✕"
-        contentDescription = getString(R.string.bubble_cancel)
-        gravity = Gravity.CENTER
-        textSize = 16f
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(ACCESSORY_SIZE_DP / 2).toFloat()
-            setColor(Color.parseColor(COLOR_NEUTRAL))
-        }
+    private fun makeListeningFace() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(listeningLed)
+        addView(waveformView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(8) })
+        addView(lockIcon, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(9) })
+        addView(countdownText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(8) })
+    }
+
+    private fun makeThinkingFace() = FrameLayout(this).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(thinkingDots, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+    }
+
+    private fun makeMessageFace() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(errorIcon)
+        addView(clipboardIcon)
+        addView(infoIcon)
+        addView(messageText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(8) })
+    }
+
+    private fun makeCancelView() = FrameLayout(this).apply {
+        contentDescription = getString(R.string.bubble_cancel_description)
+        isClickable = true
+        isFocusable = true
+        minimumWidth = dp(ACCESSORY_SIZE_DP)
+        minimumHeight = dp(ACCESSORY_SIZE_DP)
+        addView(cancelIcon, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+        accessibilityDelegate = buttonAccessibilityDelegate()
         visibility = View.GONE
         setOnClickListener { dictation.cancel() }
     }
 
-    private fun makeRetryView() = TextView(this).apply {
-        text = getString(R.string.bubble_retry)
-        contentDescription = getString(R.string.bubble_retry)
+    private fun makeRetryView() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        textSize = 14f
-        setPadding(dp(14), 0, dp(14), 0)
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(ACCESSORY_SIZE_DP / 2).toFloat()
-            setColor(Color.parseColor(COLOR_NEUTRAL))
-        }
+        contentDescription = getString(R.string.bubble_retry_description)
+        isClickable = true
+        isFocusable = true
+        minimumWidth = dp(ACCESSORY_SIZE_DP)
+        minimumHeight = dp(ACCESSORY_SIZE_DP)
+        setPadding(dp(14), dp(10), dp(14), dp(12))
+        addView(retryIcon)
+        addView(retryLabel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(6) })
+        accessibilityDelegate = buttonAccessibilityDelegate()
         visibility = View.GONE
         setOnClickListener { dictation.retry(copyOnly = false) }
     }
 
-    @SuppressLint("ClickableViewAccessibility") // starting it from TalkBack comes with the final bubble (#39)
-    private fun makeBubbleView() = TextView(this).apply {
-        gravity = Gravity.CENTER
-        textSize = 18f
-        minWidth = dp(BUBBLE_SIZE_DP)
-        setPadding(dp(16), 0, dp(16), 0)
-        setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { cornerRadius = dp(BUBBLE_SIZE_DP / 2).toFloat() } // a circle that widens for a message
+    @SuppressLint("ClickableViewAccessibility") // Touch drives hold/drag/slide-to-cancel; TalkBack uses ACTION_CLICK -> tap().
+    private fun makeBubbleView() = FrameLayout(this).apply {
+        isClickable = true
+        isFocusable = true
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        addView(idleFace, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+        addView(listeningFace, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+        addView(thinkingFace, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+        addView(messageFace, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        ))
+
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+                val look = currentBubble.look
+                when {
+                    look == Look.THINKING -> {
+                        info.isClickable = false
+                        info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+                    }
+                    look.capturing -> {
+                        info.isClickable = true
+                        info.addAction(
+                            AccessibilityNodeInfo.AccessibilityAction(
+                                AccessibilityNodeInfo.ACTION_CLICK,
+                                getString(R.string.bubble_action_finish),
+                            ),
+                        )
+                    }
+                    else -> {
+                        info.isClickable = true
+                        info.addAction(
+                            AccessibilityNodeInfo.AccessibilityAction(
+                                AccessibilityNodeInfo.ACTION_CLICK,
+                                getString(R.string.bubble_action_start),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Invoked by TalkBack double-tap (ACTION_CLICK) and switch access.
+        setOnClickListener { dictation.tap() }
+
         var downRawX = 0f
         var downRawY = 0f
         var dragStartX = 0
@@ -332,6 +612,13 @@ class BubbleService : AccessibilityService() {
         }
     }
 
+    private fun buttonAccessibilityDelegate() = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+        }
+    }
+
     private fun isOverCancel(rawX: Float, rawY: Float): Boolean {
         val loc = IntArray(2)
         cancelView.getLocationOnScreen(loc)
@@ -341,16 +628,23 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun updateCancelAppearance() {
-        val color = if (overCancel) COLOR_DANGER else COLOR_NEUTRAL
-        (cancelView.background as GradientDrawable).setColor(Color.parseColor(color))
+        val d = resources.displayMetrics.density
+        if (overCancel) {
+            cancelIcon.tint = palette.errorInk
+            cancelView.background = keycapBackground(d, palette.errorFill, palette.errorBorder, null, 14f, 0f)
+        } else {
+            cancelIcon.tint = palette.cancelInk
+            cancelView.background = keycapBackground(d, palette.cancelFill, palette.cancelBorder, palette.keyBase, 14f, 2f)
+        }
     }
 
     /** Keeps [bubbleView] attached so dragging across the screen midline never cancels the touch gesture. */
-    private fun arrangeChildren() {
-        val screenWidth = windowManager.currentWindowMetrics.bounds.width()
-        val wantLeft = bubbleX + dp(BUBBLE_SIZE_DP / 2) >= screenWidth / 2
+    private fun arrangeChildren(wantLeft: Boolean) {
         if (bubbleView.parent == null) {
-            val bubbleLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(BUBBLE_SIZE_DP))
+            val bubbleLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
             container.addView(bubbleView, bubbleLp)
         }
         if (cancelView.parent != null && retryView.parent != null && wantLeft == accessoryOnLeft) return
@@ -360,7 +654,10 @@ class BubbleService : AccessibilityService() {
         val cancelLp = LinearLayout.LayoutParams(dp(ACCESSORY_SIZE_DP), dp(ACCESSORY_SIZE_DP)).apply {
             if (accessoryOnLeft) marginEnd = dp(ACCESSORY_GAP_DP) else marginStart = dp(ACCESSORY_GAP_DP)
         }
-        val retryLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(ACCESSORY_SIZE_DP)).apply {
+        val retryLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
             if (accessoryOnLeft) marginEnd = dp(ACCESSORY_GAP_DP) else marginStart = dp(ACCESSORY_GAP_DP)
         }
         if (accessoryOnLeft) {
@@ -381,10 +678,24 @@ class BubbleService : AccessibilityService() {
         gravity = Gravity.TOP or Gravity.START
     }
 
+    private fun screenArea(): ScreenArea {
+        val metrics = windowManager.currentWindowMetrics
+        val bounds = metrics.bounds
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        return ScreenArea(
+            left = bounds.left + insets.left,
+            top = bounds.top + insets.top,
+            right = bounds.right - insets.right,
+            bottom = bounds.bottom - insets.bottom,
+        )
+    }
+
     private fun loadPosition() {
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val defaultX = bounds.width() - dp(BUBBLE_SIZE_DP) - dp(8)
-        val defaultY = bounds.height() / 3
+        val screen = screenArea()
+        val defaultX = screen.right - dp(BUBBLE_SIZE_DP) - dp(SCREEN_MARGIN_DP)
+        val defaultY = screen.top + screen.height / 3
         bubbleX = prefs.getInt(KEY_X, defaultX)
         bubbleY = prefs.getInt(KEY_Y, defaultY)
         clampPosition()
@@ -395,43 +706,95 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun clampPosition() {
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val size = dp(BUBBLE_SIZE_DP)
-        bubbleX = bubbleX.coerceIn(0, (bounds.width() - size).coerceAtLeast(0))
-        bubbleY = bubbleY.coerceIn(0, (bounds.height() - size).coerceAtLeast(0))
-    }
-
-    private fun updateLayoutParams() {
-        val leftAccessoryOffset = when {
-            !accessoryOnLeft -> 0
-            cancelView.visibility == View.VISIBLE -> dp(ACCESSORY_SIZE_DP + ACCESSORY_GAP_DP)
-            retryView.visibility == View.VISIBLE -> {
-                retryView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                retryView.measuredWidth + dp(ACCESSORY_GAP_DP)
-            }
-            else -> 0
-        }
-        layoutParams.x = (bubbleX - leftAccessoryOffset).coerceAtLeast(0)
-        layoutParams.y = bubbleY
+        val (clampedX, clampedY) = BubbleLayout.clampAnchor(
+            bubbleX = bubbleX,
+            bubbleY = bubbleY,
+            idleSize = dp(BUBBLE_SIZE_DP),
+            screen = screenArea(),
+            margin = dp(SCREEN_MARGIN_DP),
+        )
+        bubbleX = clampedX
+        bubbleY = clampedY
     }
 
     private fun applyLayout() {
-        arrangeChildren()
-        updateLayoutParams()
+        val screen = screenArea()
+        val idleSize = dp(BUBBLE_SIZE_DP)
+        val gap = dp(ACCESSORY_GAP_DP)
+        val margin = dp(SCREEN_MARGIN_DP)
+
+        val accessoryWidth = when {
+            cancelView.visibility == View.VISIBLE -> dp(ACCESSORY_SIZE_DP)
+            retryView.visibility == View.VISIBLE -> {
+                val maxRetryWidth = (screen.width - 2 * margin - idleSize - gap).coerceAtLeast(dp(ACCESSORY_SIZE_DP))
+                retryView.measure(
+                    View.MeasureSpec.makeMeasureSpec(maxRetryWidth, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                retryView.measuredWidth
+            }
+            else -> 0
+        }
+
+        // Compute maxBubbleWidth first so message text wraps inside available space at large font sizes.
+        val budget = BubbleLayout.place(
+            bubbleX = bubbleX,
+            bubbleY = bubbleY,
+            idleSize = idleSize,
+            bubbleWidth = idleSize,
+            bubbleHeight = idleSize,
+            accessoryWidth = accessoryWidth,
+            gap = gap,
+            screen = screen,
+            margin = margin,
+        )
+        arrangeChildren(budget.accessoryOnLeft)
+
+        val textMaxWidth = (budget.maxBubbleWidth - dp(54)).coerceAtLeast(dp(80))
+        messageText.maxWidth = textMaxWidth
+
+        bubbleView.measure(
+            View.MeasureSpec.makeMeasureSpec(budget.maxBubbleWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val placement = BubbleLayout.place(
+            bubbleX = bubbleX,
+            bubbleY = bubbleY,
+            idleSize = idleSize,
+            bubbleWidth = bubbleView.measuredWidth,
+            bubbleHeight = bubbleView.measuredHeight,
+            accessoryWidth = accessoryWidth,
+            gap = gap,
+            screen = screen,
+            margin = margin,
+        )
+        layoutParams.x = placement.windowX
+        layoutParams.y = placement.windowY
         if (attached) windowManager.updateViewLayout(container, layoutParams)
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun currentPalette(config: Configuration = resources.configuration): BubblePalette {
+        val dark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        return if (dark) BubblePalette.Dark else BubblePalette.Light
+    }
+
+    private fun syncAnimationsEnabled() {
+        val scale = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val enabled = scale > 0f && ValueAnimator.areAnimatorsEnabled()
+        waveformView.setAnimationsEnabled(enabled)
+        thinkingDots.setAnimationsEnabled(enabled)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         const val PREFS_NAME = "bubble_position"
         const val KEY_X = "x"
         const val KEY_Y = "y"
         const val BUBBLE_SIZE_DP = 56
-        const val ACCESSORY_SIZE_DP = 44
+        const val PILL_MIN_HEIGHT_DP = 52
+        const val ACCESSORY_SIZE_DP = 48
         const val ACCESSORY_GAP_DP = 8
-        const val COLOR_NEUTRAL = "#343a3f"
-        const val COLOR_LISTENING = "#e54d12"
-        const val COLOR_DANGER = "#b42318"
+        const val SCREEN_MARGIN_DP = 8
     }
 }

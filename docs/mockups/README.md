@@ -19,6 +19,9 @@ Design reference for the branded WPF window (#16–#20, #22–#23), recording pi
    - Recording pill states: Recording, Hands-free, Countdown (≤10s), Thinking, Problem — Error, Problem — Note, plus Grayscale / no-color-vision check
    - App logo & 16px tray icon on Light and Dark Windows 11 taskbars
    - Keyboard focus ring visibility & WCAG AA contrast summary
+4. [04-android-bubble.png](04-android-bubble.png) — Android floating bubble states & accessibility (#39):
+   - Every bubble state in Light (Grey) & Dark (Charcoal): Idle, Listening (with mic level), Hands-free, Countdown (≤10s), Thinking, Note (Clipboard / Info), Problem, and Problem + Retry
+   - Grayscale / no-color-vision verification, screen-edge placement, 200% font scale wrapping, TalkBack & reduced motion spec
 
 ## Brand Rules
 

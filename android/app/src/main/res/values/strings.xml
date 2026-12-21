@@ -1,8 +1,11 @@
 <resources>
     <string name="app_name">AFKeyboard</string>
     <string name="accessibility_use">AFKeyboard uses accessibility only to know when you\'re in a text field with the keyboard open, and to put your dictated text at the cursor.</string>
-    <string name="bubble_ready">Hold to dictate</string>
+    <string name="bubble_ready">AFKeyboard, dictate</string>
     <string name="bubble_listening">Listening</string>
+    <string name="bubble_listening_hands_free">Listening, hands-free</string>
+    <string name="bubble_listening_countdown">Listening, %1$d seconds left</string>
+    <string name="bubble_listening_hands_free_countdown">Listening, hands-free, %1$d seconds left</string>
     <string name="bubble_thinking">Thinking</string>
     <string name="bubble_no_sound">No sound, check mic</string>
     <string name="bubble_nothing_heard">Didn\'t catch that</string>
@@ -11,7 +14,11 @@
     <string name="bubble_check_api_key">Check API key</string>
     <string name="bubble_service_error">Speech service error</string>
     <string name="bubble_retry">Retry</string>
+    <string name="bubble_retry_description">Retry dictation</string>
     <string name="bubble_copied">Copied</string>
     <string name="bubble_copied_field_changed">Copied, field changed</string>
     <string name="bubble_cancel">Cancel</string>
+    <string name="bubble_cancel_description">Cancel dictation</string>
+    <string name="bubble_action_start">Start dictation</string>
+    <string name="bubble_action_finish">Finish dictation</string>
 </resources>

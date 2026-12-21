@@ -13,6 +13,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.log10
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
 enum class Look(val active: Boolean, val capturing: Boolean = false, val retryable: Boolean = false) {
@@ -30,7 +32,12 @@ enum class Look(val active: Boolean, val capturing: Boolean = false, val retryab
     SERVICE_ERROR(false, retryable = true),
 }
 
-data class Bubble(val visible: Boolean, val look: Look, val countdown: Int? = null)
+data class Bubble(
+    val visible: Boolean,
+    val look: Look,
+    val countdown: Int? = null,
+    val handsFree: Boolean = false,
+)
 
 /** What Home can currently do to recover the last Dictation. */
 data class RecoveryState(
@@ -51,6 +58,7 @@ class Dictation(
     private val dragDistance: Float = 24f,
     private val problems: ProblemLog? = null,
     private val onRecovery: (RecoveryState) -> Unit = {},
+    private val onLevel: (Float) -> Unit = {},
 ) {
     private var bubble = Bubble(visible = false, Look.READY)
     private var recovery = RecoveryState()
@@ -117,6 +125,7 @@ class Dictation(
         if (handsFree || !bubble.look.capturing) return
         if (now() - pressedAt < SHORT_TAP_MS) {
             handsFree = true
+            become(bubble.look, bubble.countdown)
             return
         }
         finishOrDiscard()
@@ -125,6 +134,24 @@ class Dictation(
     fun cancel() {
         if (!bubble.look.active) return
         discard()
+    }
+
+    /** Single click / TalkBack activation: starts Hands-free when idle, or finishes when capturing. */
+    fun tap() {
+        if (bubble.look.capturing) {
+            handsFree = false
+            finishOrDiscard()
+            return
+        }
+        if (bubble.look.active) return
+        job?.cancel()
+        pressedAt = now()
+        handsFree = true
+        dragging = false
+        released = false
+        samplesLeft = LAST_WORD_SAMPLES
+        become(Look.STARTING)
+        job = scope.launch { run() }
     }
 
     /** Screen turned off, or a call or another app took the microphone: process what was said so far. */
@@ -303,6 +330,7 @@ class Dictation(
                             become(Look.LISTENING)
                             capJob = captureScope.launch { countDownToCap { collector?.cancel() } }
                         }
+                        if (bubble.look == Look.LISTENING) onLevel(chunkLevel(it))
                         emit(it)
                         if (released) samplesLeft -= it.size
                         samplesLeft > 0
@@ -314,6 +342,7 @@ class Dictation(
             }
         } finally {
             stopRecording = null
+            onLevel(0f)
         }
         return chunks
     }
@@ -333,7 +362,7 @@ class Dictation(
 
     private fun become(look: Look, countdown: Int? = null) {
         val visible = fieldTakesText || look.active || look != Look.READY && !onPassword
-        val next = Bubble(visible, look, countdown)
+        val next = Bubble(visible, look, countdown, handsFree = handsFree && look.capturing)
         if (next != bubble) {
             bubble = next
             show(next)
@@ -366,6 +395,17 @@ class Dictation(
         // 200 ms. On the A54 audio arrives 38-45 ms after it was spoken, and people let go as the word ends.
         const val LAST_WORD_SAMPLES = SAMPLE_RATE / 5
         val LINE_BREAKS = Regex("[\\r\\n]+")
+
+        // Peak on a -50..0 dB scale, matching Windows Pill.LevelToBar so speech fills the bars.
+        fun chunkLevel(chunk: ShortArray): Float {
+            var peak = 0
+            for (sample in chunk) {
+                val level = abs(sample.toInt())
+                if (level > peak) peak = level
+            }
+            if (peak <= 0) return 0f
+            return ((20f * log10(peak / 32768f) + 50f) / 50f).coerceIn(0f, 1f)
+        }
 
         fun isPassword(inputType: Int) = inputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION) in setOf(
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,

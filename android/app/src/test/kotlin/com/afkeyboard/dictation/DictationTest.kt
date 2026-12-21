@@ -61,6 +61,7 @@ class DictationTest {
         val inserted = mutableListOf<String>()
         val copied = mutableListOf<String>()
         val shown = mutableListOf<Bubble>()
+        val levels = mutableListOf<Float>()
         val problems = ProblemLog()
         var recovery = RecoveryState()
         val bubble get() = shown.lastOrNull() ?: Bubble(false, READY)
@@ -82,6 +83,7 @@ class DictationTest {
             now = { test.currentTime },
             problems = problems,
             onRecovery = { recovery = it },
+            onLevel = { levels += it },
         )
     }
 
@@ -641,16 +643,16 @@ class DictationTest {
 
         advanceTimeBy(109_999)
         runCurrent()
-        assertEquals(Bubble(true, LISTENING, countdown = null), phone.bubble)
+        assertEquals(Bubble(true, LISTENING, countdown = null, handsFree = true), phone.bubble)
 
         advanceTimeBy(1) // 110 s after listening began
         runCurrent()
-        assertEquals(Bubble(true, LISTENING, countdown = 10), phone.bubble)
+        assertEquals(Bubble(true, LISTENING, countdown = 10, handsFree = true), phone.bubble)
 
         for (second in 9 downTo 1) {
             advanceTimeBy(1_000)
             runCurrent()
-            assertEquals(Bubble(true, LISTENING, countdown = second), phone.bubble)
+            assertEquals(Bubble(true, LISTENING, countdown = second, handsFree = true), phone.bubble)
         }
 
         advanceTimeBy(999)
@@ -1011,5 +1013,90 @@ class DictationTest {
         val report = phone.problems.formatReport("0.1", "15 (API 35)", "Pixel 8")
         assertTrue(report.contains("microphone | no-sound"))
         assertTrue(report.contains("insertion | unexpected-error"))
+    }
+
+    @Test
+    fun `Bubble marks Hands-free distinctly from hold-to-talk, including during countdown`() = phone { phone ->
+        // Hold-to-talk is not hands-free
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+        assertFalse(phone.bubble.handsFree)
+        phone.dictation.cancel()
+        phone.dictation.release()
+        runCurrent()
+
+        // Short tap locks Hands-free even if released after audio starts
+        phone.dictation.press()
+        advanceTimeBy(100)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        assertFalse(phone.bubble.handsFree)
+        phone.dictation.release()
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+        assertTrue(phone.bubble.handsFree)
+
+        // Still marked Hands-free during the 10-second countdown
+        advanceTimeBy(110_000)
+        runCurrent()
+        assertEquals(10, phone.bubble.countdown)
+        assertTrue(phone.bubble.handsFree)
+
+        // Second tap ends Hands-free and clears the flag in THINKING
+        phone.dictation.press()
+        runCurrent()
+        assertEquals(THINKING, phone.bubble.look)
+        assertFalse(phone.bubble.handsFree)
+    }
+
+    @Test
+    fun `microphone level rises with speech and resets to zero when listening ends`() = phone { phone ->
+        phone.dictation.press()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(0, 0, 0))
+        phone.audio.trySend(shortArrayOf(600, -600))
+        phone.audio.trySend(shortArrayOf(12_000, -12_000))
+        runCurrent()
+
+        val silence = phone.levels[0]
+        val quiet = phone.levels[1]
+        val loud = phone.levels[2]
+        assertEquals(0f, silence, 0.001f)
+        assertTrue("expected quiet > 0, was $quiet", quiet > 0f && quiet < loud)
+        assertTrue("expected loud <= 1, was $loud", loud in 0.5f..1f)
+
+        phone.dictation.cancel()
+        phone.dictation.release()
+        runCurrent()
+        assertEquals(0f, phone.levels.last(), 0.001f)
+    }
+
+    @Test
+    fun `tap starts Hands-free and a second tap finishes and inserts, for TalkBack`() = phone { phone ->
+        phone.dictation.tap()
+        advanceTimeBy(450)
+        phone.audio.trySend(shortArrayOf(300))
+        runCurrent()
+        assertEquals(LISTENING, phone.bubble.look)
+        assertTrue(phone.bubble.handsFree)
+
+        // Second tap finishes and inserts
+        phone.dictation.tap()
+        phone.audio.trySend(ShortArray(LAST_WORD))
+        runCurrent()
+        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(READY, phone.bubble.look)
+
+        // Tap while starting discards cleanly
+        phone.dictation.tap()
+        runCurrent()
+        assertEquals(STARTING, phone.bubble.look)
+        phone.dictation.tap()
+        runCurrent()
+        assertEquals(READY, phone.bubble.look)
+        assertFalse(phone.micOpen)
     }
 }

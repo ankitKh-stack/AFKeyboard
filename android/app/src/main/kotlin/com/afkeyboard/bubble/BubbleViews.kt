@@ -66,7 +66,7 @@ internal data class BubblePalette(
             keytopBorder = Color.parseColor("#4A5259"),
             keyBase = Color.parseColor("#111416"),
             primaryInk = Color.parseColor("#F0F2F3"),
-            mutedInk = Color.parseColor("#8C969F"),
+            mutedInk = Color.parseColor("#ADB5BC"),
             idleLed = Color.parseColor("#4A5259"),
             listeningLed = Color.parseColor("#FF6A2B"),
             listeningGlow = Color.parseColor("#3DFF6A2B"),
@@ -113,7 +113,7 @@ internal fun keycapBackground(
     }
 }
 
-internal enum class BubbleIconKind { MIC, LOCK, CLOSE, RETRY, CLIPBOARD, INFO, ERROR_X }
+internal enum class BubbleIconKind { LOCK, CLOSE, RETRY, CLIPBOARD, INFO, ERROR_X }
 
 /** Crisp vector icon drawn directly to Canvas so it stays sharp at every DPI and font scale. */
 internal class BubbleIconView(
@@ -160,14 +160,6 @@ internal class BubbleIconView(
         fillPaint.color = tint
 
         when (kind) {
-            BubbleIconKind.MIC -> {
-                strokePaint.strokeWidth = 2.1f * s
-                rect.set(9f * s, 3f * s, 15f * s, 14f * s)
-                canvas.drawRoundRect(rect, 3f * s, 3f * s, strokePaint)
-                rect.set(5f * s, 4f * s, 19f * s, 18f * s)
-                canvas.drawArc(rect, 0f, 180f, false, strokePaint)
-                canvas.drawLine(12f * s, 18f * s, 12f * s, 21f * s, strokePaint)
-            }
             BubbleIconKind.LOCK -> {
                 strokePaint.strokeWidth = 2.2f * s
                 rect.set(5f * s, 11f * s, 19f * s, 21f * s)
@@ -329,7 +321,10 @@ internal class WaveformView(context: Context) : View(context) {
 
     fun setLevel(rawLevel: Float) {
         val target = rawLevel.coerceIn(0f, 1f)
-        if (!animationsEnabled) return
+        if (!animationsEnabled) {
+            if (target == 0f) level = 0f
+            return
+        }
         // Smooth decay so bars feel responsive without jittering
         level = if (target >= level) target else level * 0.65f + target * 0.35f
         invalidate()

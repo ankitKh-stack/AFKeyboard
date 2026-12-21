@@ -294,9 +294,12 @@ class BubbleService : AccessibilityService() {
         listeningLed.applyPalette(palette)
         waveformView.applyPalette(palette)
         lockIcon.tint = palette.primaryInk
+        countdownText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         countdownText.setTextColor(palette.primaryInk)
         thinkingDots.applyPalette(palette)
+        messageText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         retryIcon.tint = palette.retryInk
+        retryLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         retryLabel.setTextColor(palette.retryInk)
         retryView.background = keycapBackground(d, palette.retryFill, palette.retryFill, palette.retryBase, 14f, 2f)
 
@@ -397,8 +400,8 @@ class BubbleService : AccessibilityService() {
         Look.LISTENING -> {
             val s = bubble.countdown
             when {
-                bubble.handsFree && s != null -> getString(R.string.bubble_listening_hands_free_countdown, s)
-                s != null -> getString(R.string.bubble_listening_countdown, s)
+                bubble.handsFree && s != null -> resources.getQuantityString(R.plurals.bubble_listening_hands_free_countdown, s, s)
+                s != null -> resources.getQuantityString(R.plurals.bubble_listening_countdown, s, s)
                 bubble.handsFree -> getString(R.string.bubble_listening_hands_free)
                 else -> getString(R.string.bubble_listening)
             }
@@ -676,6 +679,7 @@ class BubbleService : AccessibilityService() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.START
+        fitInsetsTypes = 0 // screenArea() already subtracts systemBars + displayCutout
     }
 
     private fun screenArea(): ScreenArea {
@@ -723,17 +727,18 @@ class BubbleService : AccessibilityService() {
         val gap = dp(ACCESSORY_GAP_DP)
         val margin = dp(SCREEN_MARGIN_DP)
 
-        val accessoryWidth = when {
-            cancelView.visibility == View.VISIBLE -> dp(ACCESSORY_SIZE_DP)
+        val (accessoryWidth, accessoryHeight) = when {
+            cancelView.visibility == View.VISIBLE -> dp(ACCESSORY_SIZE_DP) to dp(ACCESSORY_SIZE_DP)
             retryView.visibility == View.VISIBLE -> {
                 val maxRetryWidth = (screen.width - 2 * margin - idleSize - gap).coerceAtLeast(dp(ACCESSORY_SIZE_DP))
+                retryLabel.maxWidth = (maxRetryWidth - dp(49)).coerceAtLeast(0)
                 retryView.measure(
                     View.MeasureSpec.makeMeasureSpec(maxRetryWidth, View.MeasureSpec.AT_MOST),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 )
-                retryView.measuredWidth
+                retryView.measuredWidth to retryView.measuredHeight
             }
-            else -> 0
+            else -> 0 to 0
         }
 
         // Compute maxBubbleWidth first so message text wraps inside available space at large font sizes.
@@ -750,19 +755,20 @@ class BubbleService : AccessibilityService() {
         )
         arrangeChildren(budget.accessoryOnLeft)
 
-        val textMaxWidth = (budget.maxBubbleWidth - dp(54)).coerceAtLeast(dp(80))
+        val textMaxWidth = (budget.maxBubbleWidth - dp(54)).coerceAtLeast(0)
         messageText.maxWidth = textMaxWidth
 
         bubbleView.measure(
             View.MeasureSpec.makeMeasureSpec(budget.maxBubbleWidth, View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
+        val clusterHeight = maxOf(bubbleView.measuredHeight, accessoryHeight)
         val placement = BubbleLayout.place(
             bubbleX = bubbleX,
             bubbleY = bubbleY,
             idleSize = idleSize,
             bubbleWidth = bubbleView.measuredWidth,
-            bubbleHeight = bubbleView.measuredHeight,
+            bubbleHeight = clusterHeight,
             accessoryWidth = accessoryWidth,
             gap = gap,
             screen = screen,

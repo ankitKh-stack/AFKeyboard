@@ -4,8 +4,14 @@
     <string name="bubble_ready">AFKeyboard, dictate</string>
     <string name="bubble_listening">Listening</string>
     <string name="bubble_listening_hands_free">Listening, hands-free</string>
-    <string name="bubble_listening_countdown">Listening, %1$d seconds left</string>
-    <string name="bubble_listening_hands_free_countdown">Listening, hands-free, %1$d seconds left</string>
+    <plurals name="bubble_listening_countdown">
+        <item quantity="one">Listening, %1$d second left</item>
+        <item quantity="other">Listening, %1$d seconds left</item>
+    </plurals>
+    <plurals name="bubble_listening_hands_free_countdown">
+        <item quantity="one">Listening, hands-free, %1$d second left</item>
+        <item quantity="other">Listening, hands-free, %1$d seconds left</item>
+    </plurals>
     <string name="bubble_thinking">Thinking</string>
     <string name="bubble_no_sound">No sound, check mic</string>
     <string name="bubble_nothing_heard">Didn\'t catch that</string>

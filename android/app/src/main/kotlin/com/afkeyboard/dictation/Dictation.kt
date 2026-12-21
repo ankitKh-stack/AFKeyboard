@@ -97,14 +97,7 @@ class Dictation(
             return
         }
         if (bubble.look.active) return
-        job?.cancel() // the last Dictation's message
-        pressedAt = now()
-        handsFree = false
-        dragging = false
-        released = false
-        samplesLeft = LAST_WORD_SAMPLES
-        become(Look.STARTING)
-        job = scope.launch { run() }
+        startCapture(handsFree = false)
     }
 
     /** True while this gesture is dragging the bubble. */
@@ -144,9 +137,13 @@ class Dictation(
             return
         }
         if (bubble.look.active) return
-        job?.cancel()
+        startCapture(handsFree = true)
+    }
+
+    private fun startCapture(handsFree: Boolean) {
+        job?.cancel() // the last Dictation's message
         pressedAt = now()
-        handsFree = true
+        this.handsFree = handsFree
         dragging = false
         released = false
         samplesLeft = LAST_WORD_SAMPLES

@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,8 +52,12 @@ import com.afkeyboard.pipeline.ApiKeyChecker
 import com.afkeyboard.pipeline.UrlConnectionHttp
 import com.afkeyboard.settings.ApiKeySettings
 import com.afkeyboard.settings.ApiKeyStore
+import com.afkeyboard.settings.AppSettings
 import com.afkeyboard.settings.SettingsStore
 import com.afkeyboard.settings.VocabularyStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Tab(val label: String) {
     HOME("Home"),
@@ -62,14 +67,22 @@ private enum class Tab(val label: String) {
 
 class MainActivity : ComponentActivity() {
     private var microphoneOn by mutableStateOf(false)
+    private var microphonePermanentlyDenied by mutableStateOf(false)
     private var accessibilityOn by mutableStateOf(false)
+    private var activityResumed by mutableStateOf(false)
     private var resumeTick by mutableIntStateOf(0)
 
     private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         microphoneOn = granted
-        if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        if (granted) {
+            microphonePermanentlyDenied = false
+        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            microphonePermanentlyDenied = true
         }
+    }
+
+    private fun openAppSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,82 +95,134 @@ class MainActivity : ComponentActivity() {
         setContent {
             AFKeyboardTheme {
                 val colors = LocalAFColors.current
+                val scope = rememberCoroutineScope()
                 var currentTab by rememberSaveable { mutableStateOf(Tab.HOME) }
                 var hasKeys by remember { mutableStateOf<Boolean?>(null) }
+                var appSettings by remember { mutableStateOf<AppSettings?>(null) }
+                var showSetup by rememberSaveable { mutableStateOf<Boolean?>(null) }
                 val recovery by AppRuntime.recovery.collectAsState()
                 var recoveryBanner by remember { mutableStateOf<BannerMessage?>(null) }
                 var problemDetailsCopied by remember { mutableStateOf(false) }
 
-                LaunchedEffect(apiKeySettings, resumeTick) {
-                    hasKeys = apiKeySettings.load() != null
-                }
-
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = colors.windowBackground,
-                    bottomBar = {
-                        AFBottomBar(
-                            currentTab = currentTab,
-                            onSelect = { currentTab = it },
-                        )
-                    },
-                ) { innerPadding ->
-                    val contentModifier = Modifier.padding(innerPadding)
-                    when (currentTab) {
-                        Tab.HOME -> HomeScreen(
-                            hasKeys = hasKeys,
+                LaunchedEffect(apiKeySettings, settingsStore, resumeTick) {
+                    val keysPresent = apiKeySettings.load() != null
+                    val loadedSettings = withContext(Dispatchers.IO) { settingsStore.load() }
+                    hasKeys = keysPresent
+                    appSettings = loadedSettings
+                    if (showSetup == null) {
+                        showSetup = shouldOpenSetup(
+                            setupCompleted = loadedSettings.setupCompleted,
+                            hasKeys = keysPresent,
                             microphoneOn = microphoneOn,
                             accessibilityOn = accessibilityOn,
-                            recovery = recovery,
-                            recoveryBanner = recoveryBanner,
-                            problemDetailsCopied = problemDetailsCopied,
-                            onOpenSettings = { currentTab = Tab.SETTINGS },
-                            onAllowMicrophone = { askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
-                            onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                            onRetryLast = {
-                                recoveryBanner = BannerMessage("Retrying…", BannerKind.NOTE)
-                                val started = AppRuntime.retryFromHome { look ->
-                                    recoveryBanner = when (look) {
-                                        Look.COPIED, Look.COPIED_FIELD_CHANGED, Look.NOT_CLEANED ->
-                                            BannerMessage("Copied to clipboard.", BannerKind.SUCCESS)
-                                        Look.NO_CONNECTION -> BannerMessage("No connection", BannerKind.ERROR)
-                                        Look.BAD_API_KEY -> BannerMessage("Check API key", BannerKind.ERROR)
-                                        Look.SERVICE_ERROR -> BannerMessage("Speech service error", BannerKind.ERROR)
-                                        Look.NOTHING_HEARD -> BannerMessage("Didn't catch that", BannerKind.NOTE)
-                                        else -> null
-                                    }
-                                }
-                                if (!started) {
-                                    recoveryBanner = BannerMessage("Turn on the accessibility service to retry.", BannerKind.ERROR)
-                                }
-                            },
-                            onCopyLast = {
-                                if (AppRuntime.copyLast()) {
-                                    recoveryBanner = BannerMessage("Last Dictation copied.", BannerKind.SUCCESS)
-                                }
-                            },
-                            onCopyProblemDetails = {
-                                val version = runCatching {
-                                    packageManager.getPackageInfo(packageName, 0).versionName
-                                }.getOrNull().orEmpty().ifEmpty { "0.1" }
-                                val report = AppRuntime.problems.formatReport(appVersion = version)
-                                getSystemService(ClipboardManager::class.java)
-                                    .setPrimaryClip(ClipData.newPlainText("AFKeyboard problem details", report))
-                                problemDetailsCopied = true
-                            },
-                            modifier = contentModifier,
-                        )
-                        Tab.VOCABULARY -> VocabularyScreen(
-                            vocabularyStore = vocabularyStore,
-                            modifier = contentModifier,
-                        )
-                        Tab.SETTINGS -> SettingsScreen(
-                            apiKeySettings = apiKeySettings,
-                            settingsStore = settingsStore,
-                            onKeysSaved = { hasKeys = true },
-                            modifier = contentModifier,
                         )
                     }
+                }
+
+                if (showSetup == true && hasKeys != null) {
+                    SetupScreen(
+                        initialStep = initialSetupStep(
+                            hasKeys = hasKeys == true,
+                            microphoneOn = microphoneOn,
+                            accessibilityOn = accessibilityOn,
+                        ),
+                        apiKeySettings = apiKeySettings,
+                        vocabularyStore = vocabularyStore,
+                        hasKeys = hasKeys == true,
+                        microphoneOn = microphoneOn,
+                        microphonePermanentlyDenied = microphonePermanentlyDenied,
+                        accessibilityOn = accessibilityOn,
+                        activityResumed = activityResumed,
+                        onKeysSaved = { hasKeys = true },
+                        onRequestMicrophone = { askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
+                        onOpenAppSettings = ::openAppSettings,
+                        onOpenAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        onFinishSetup = {
+                            val current = appSettings ?: AppSettings.DEFAULT
+                            val updated = current.copy(setupCompleted = true)
+                            appSettings = updated
+                            showSetup = false
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { settingsStore.save(updated) }
+                            }
+                        },
+                    )
+                } else if (showSetup == false) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = colors.windowBackground,
+                        bottomBar = {
+                            AFBottomBar(
+                                currentTab = currentTab,
+                                onSelect = { currentTab = it },
+                            )
+                        },
+                    ) { innerPadding ->
+                        val contentModifier = Modifier.padding(innerPadding)
+                        when (currentTab) {
+                            Tab.HOME -> HomeScreen(
+                                hasKeys = hasKeys,
+                                microphoneOn = microphoneOn,
+                                accessibilityOn = accessibilityOn,
+                                recovery = recovery,
+                                recoveryBanner = recoveryBanner,
+                                problemDetailsCopied = problemDetailsCopied,
+                                onOpenSettings = { currentTab = Tab.SETTINGS },
+                                onAllowMicrophone = {
+                                    if (microphonePermanentlyDenied) {
+                                        openAppSettings()
+                                    } else {
+                                        askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                onRetryLast = {
+                                    recoveryBanner = BannerMessage("Retrying…", BannerKind.NOTE)
+                                    val started = AppRuntime.retryFromHome { look ->
+                                        recoveryBanner = when (look) {
+                                            Look.COPIED, Look.COPIED_FIELD_CHANGED, Look.NOT_CLEANED ->
+                                                BannerMessage("Copied to clipboard.", BannerKind.SUCCESS)
+                                            Look.NO_CONNECTION -> BannerMessage("No connection", BannerKind.ERROR)
+                                            Look.BAD_API_KEY -> BannerMessage("Check API key", BannerKind.ERROR)
+                                            Look.SERVICE_ERROR -> BannerMessage("Speech service error", BannerKind.ERROR)
+                                            Look.NOTHING_HEARD -> BannerMessage("Didn't catch that", BannerKind.NOTE)
+                                            else -> null
+                                        }
+                                    }
+                                    if (!started) {
+                                        recoveryBanner = BannerMessage("Turn on the accessibility service to retry.", BannerKind.ERROR)
+                                    }
+                                },
+                                onCopyLast = {
+                                    if (AppRuntime.copyLast()) {
+                                        recoveryBanner = BannerMessage("Last Dictation copied.", BannerKind.SUCCESS)
+                                    }
+                                },
+                                onCopyProblemDetails = {
+                                    val version = runCatching {
+                                        packageManager.getPackageInfo(packageName, 0).versionName
+                                    }.getOrNull().orEmpty().ifEmpty { "0.1" }
+                                    val report = AppRuntime.problems.formatReport(appVersion = version)
+                                    getSystemService(ClipboardManager::class.java)
+                                        .setPrimaryClip(ClipData.newPlainText("AFKeyboard problem details", report))
+                                    problemDetailsCopied = true
+                                },
+                                modifier = contentModifier,
+                            )
+                            Tab.VOCABULARY -> VocabularyScreen(
+                                vocabularyStore = vocabularyStore,
+                                modifier = contentModifier,
+                            )
+                            Tab.SETTINGS -> SettingsScreen(
+                                apiKeySettings = apiKeySettings,
+                                settingsStore = settingsStore,
+                                onKeysSaved = { hasKeys = true },
+                                modifier = contentModifier,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(modifier = Modifier.fillMaxSize(), color = colors.windowBackground) {}
                 }
             }
         }
@@ -165,11 +230,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         microphoneOn = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (microphoneOn) microphonePermanentlyDenied = false
         accessibilityOn = getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { it.resolveInfo.serviceInfo.packageName == packageName }
         resumeTick++
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        super.onPause()
     }
 }
 

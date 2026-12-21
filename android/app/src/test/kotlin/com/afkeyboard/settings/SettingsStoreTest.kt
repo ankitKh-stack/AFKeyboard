@@ -23,12 +23,20 @@ class SettingsStoreTest {
 
     @Test
     fun `saved settings load back from a new store`() {
-        val saved = AppSettings(vibrationEnabled = false)
+        val saved = AppSettings(vibrationEnabled = false, setupCompleted = true)
 
         store().save(saved)
 
         assertEquals(saved, store().load())
         assertFalse(store().load().vibrationEnabled)
+        assertTrue(store().load().setupCompleted)
+    }
+
+    @Test
+    fun `older settings file without setupCompleted keeps vibration and defaults setupCompleted to false`() {
+        File(folder.root, "settings.json").writeText("""{"vibrationEnabled": false}""")
+
+        assertEquals(AppSettings(vibrationEnabled = false, setupCompleted = false), store().load())
     }
 
     @Test

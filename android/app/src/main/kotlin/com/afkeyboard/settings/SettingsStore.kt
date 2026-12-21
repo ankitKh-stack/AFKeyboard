@@ -6,7 +6,10 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-data class AppSettings(val vibrationEnabled: Boolean = true) {
+data class AppSettings(
+    val vibrationEnabled: Boolean = true,
+    val setupCompleted: Boolean = false,
+) {
     companion object {
         val DEFAULT = AppSettings()
     }
@@ -22,8 +25,9 @@ class SettingsStore(private val directory: File) {
         if (!file.exists()) return AppSettings.DEFAULT
         return try {
             val json = JSONObject(file.readText(Charsets.UTF_8))
-            val vibration = json.opt("vibrationEnabled")
-            if (vibration is Boolean) AppSettings(vibrationEnabled = vibration) else AppSettings.DEFAULT
+            val vibration = json.opt("vibrationEnabled") as? Boolean ?: AppSettings.DEFAULT.vibrationEnabled
+            val setupCompleted = json.opt("setupCompleted") as? Boolean ?: AppSettings.DEFAULT.setupCompleted
+            AppSettings(vibrationEnabled = vibration, setupCompleted = setupCompleted)
         } catch (_: IOException) {
             AppSettings.DEFAULT
         } catch (_: JSONException) {
@@ -35,7 +39,9 @@ class SettingsStore(private val directory: File) {
 
     fun save(settings: AppSettings) {
         directory.mkdirs()
-        val json = JSONObject().put("vibrationEnabled", settings.vibrationEnabled)
+        val json = JSONObject()
+            .put("vibrationEnabled", settings.vibrationEnabled)
+            .put("setupCompleted", settings.setupCompleted)
         file.writeText(json.toString(2), Charsets.UTF_8)
     }
 }

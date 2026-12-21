@@ -12,20 +12,35 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.afkeyboard.pipeline.ApiKeyChecker
 import com.afkeyboard.pipeline.UrlConnectionHttp
@@ -63,7 +78,7 @@ class MainActivity : ComponentActivity() {
             AFKeyboardTheme {
                 val colors = LocalAFColors.current
                 var currentTab by rememberSaveable { mutableStateOf(Tab.HOME) }
-                var hasKeys by rememberSaveable { mutableStateOf(false) }
+                var hasKeys by remember { mutableStateOf<Boolean?>(null) }
 
                 LaunchedEffect(apiKeySettings, resumeTick) {
                     hasKeys = apiKeySettings.load() != null
@@ -73,24 +88,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     containerColor = colors.windowBackground,
                     bottomBar = {
-                        NavigationBar(
-                            containerColor = colors.cardBackground,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Tab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentTab == tab,
-                                    onClick = { currentTab = tab },
-                                    icon = {},
-                                    label = { Text(tab.label) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedTextColor = colors.primaryInk,
-                                        unselectedTextColor = colors.mutedText,
-                                        indicatorColor = colors.secondaryButtonBackground,
-                                    ),
-                                )
-                            }
-                        }
+                        AFBottomBar(
+                            currentTab = currentTab,
+                            onSelect = { currentTab = it },
+                        )
                     },
                 ) { innerPadding ->
                     val contentModifier = Modifier.padding(innerPadding)
@@ -127,5 +128,60 @@ class MainActivity : ComponentActivity() {
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { it.resolveInfo.serviceInfo.packageName == packageName }
         resumeTick++
+    }
+}
+
+@Composable
+private fun AFBottomBar(
+    currentTab: Tab,
+    onSelect: (Tab) -> Unit,
+) {
+    val colors = LocalAFColors.current
+    Surface(
+        color = colors.cardBackground,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box {
+            HorizontalDivider(color = colors.windowBorder, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Tab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            ),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) colors.secondaryButtonBackground else colors.cardBackground,
+                        border = if (selected) BorderStroke(1.dp, colors.windowBorder) else null,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) colors.primaryInk else colors.mutedText,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

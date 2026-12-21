@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -30,7 +29,7 @@ import com.afkeyboard.R
 
 @Composable
 fun HomeScreen(
-    hasKeys: Boolean,
+    hasKeys: Boolean?,
     microphoneOn: Boolean,
     accessibilityOn: Boolean,
     onOpenSettings: () -> Unit,
@@ -39,56 +38,46 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalAFColors.current
-    val ready = hasKeys && microphoneOn && accessibilityOn
+    val keysReady = hasKeys == true
+    val ready = keysReady && microphoneOn && accessibilityOn
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.primaryInk,
-            modifier = Modifier.semantics { heading() },
-        )
-
+    AFScreenColumn(title = stringResource(R.string.app_name), modifier = modifier) {
         AFCard {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                BrandKeycap(dimmed = !ready)
+                BrandKeycap(dimmed = hasKeys != null && !ready)
 
-                AFBadge(
-                    text = if (ready) "Ready" else "Setup needed",
-                    kind = if (ready) BannerKind.SUCCESS else BannerKind.NOTE,
-                )
+                if (hasKeys != null) {
+                    AFBadge(
+                        text = if (ready) "Ready" else "Setup needed",
+                        kind = if (ready) BannerKind.SUCCESS else BannerKind.NOTE,
+                    )
 
-                Text(
-                    text = if (ready) "Hold it. Talk. Let go." else "Finish setup to start",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.primaryInk,
-                    modifier = Modifier.semantics { heading() },
-                )
+                    Text(
+                        text = if (ready) "Hold it. Talk. Let go." else "Finish setup to start",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.primaryInk,
+                        modifier = Modifier.semantics { heading() },
+                    )
 
-                Text(
-                    text = if (ready) {
-                        "Open any text field and hold the floating bubble to dictate, or tap it once for Hands-free."
-                    } else {
-                        "AFKeyboard needs the items below before the floating bubble can appear."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.mutedText,
-                )
+                    Text(
+                        text = if (ready) {
+                            "Open any text field and hold the floating bubble to dictate, or tap it once for Hands-free."
+                        } else {
+                            "AFKeyboard needs the items below before the floating bubble can appear."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.mutedText,
+                    )
+                }
             }
         }
 
-        if (!ready) {
-            if (!hasKeys) {
+        if (hasKeys != null && !ready) {
+            if (!keysReady) {
                 MissingItemCard(
                     title = "API keys missing",
                     description = "Add your Deepgram and Groq keys in Settings so AFKeyboard can transcribe and clean up your speech.",
@@ -114,16 +103,18 @@ fun HomeScreen(
             }
         }
 
-        AFCard {
-            Text(
-                text = "Status",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.primaryInk,
-                modifier = Modifier.semantics { heading() },
-            )
-            StatusRow(label = "API keys", ready = hasKeys)
-            StatusRow(label = "Microphone", ready = microphoneOn)
-            StatusRow(label = "Accessibility service", ready = accessibilityOn)
+        if (hasKeys != null) {
+            AFCard {
+                Text(
+                    text = "Status",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primaryInk,
+                    modifier = Modifier.semantics { heading() },
+                )
+                StatusRow(label = "API keys", ready = keysReady)
+                StatusRow(label = "Microphone", ready = microphoneOn)
+                StatusRow(label = "Accessibility service", ready = accessibilityOn)
+            }
         }
     }
 }
@@ -132,6 +123,7 @@ fun HomeScreen(
 @Composable
 private fun BrandKeycap(dimmed: Boolean) {
     val colors = LocalAFColors.current
+    val keycapMarkSize = with(LocalDensity.current) { 22.dp.toSp() }
     Surface(
         modifier = Modifier
             .size(width = 112.dp, height = 88.dp)
@@ -162,7 +154,7 @@ private fun BrandKeycap(dimmed: Boolean) {
                 )
                 Text(
                     text = "AF",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = keycapMarkSize, lineHeight = keycapMarkSize),
                     color = colors.primaryInk,
                     modifier = Modifier.align(Alignment.BottomStart),
                 )
@@ -203,8 +195,10 @@ private fun MissingItemCard(
 private fun StatusRow(label: String, ready: Boolean) {
     val colors = LocalAFColors.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

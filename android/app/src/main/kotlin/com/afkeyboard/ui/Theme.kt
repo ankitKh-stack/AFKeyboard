@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -28,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
@@ -202,6 +207,46 @@ fun AFKeyboardTheme(
 
 enum class BannerKind { SUCCESS, ERROR, NOTE }
 
+data class BannerMessage(val text: String, val kind: BannerKind)
+
+@Composable
+fun AFScreenColumn(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalAFColors.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.primaryInk,
+            modifier = Modifier.semantics { heading() },
+        )
+        content()
+    }
+}
+
+@Composable
+fun afTextFieldColors(): TextFieldColors {
+    val colors = LocalAFColors.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = colors.inputBackground,
+        unfocusedContainerColor = colors.inputBackground,
+        focusedBorderColor = colors.primaryInk,
+        unfocusedBorderColor = colors.inputBorder,
+        errorBorderColor = colors.errorBorder,
+        errorSupportingTextColor = colors.errorForeground,
+        errorLabelColor = colors.errorForeground,
+    )
+}
+
 @Composable
 fun AFCard(
     modifier: Modifier = Modifier,
@@ -250,13 +295,11 @@ fun AFBadge(
 
 @Composable
 fun AFBanner(
-    text: String,
-    kind: BannerKind,
+    message: BannerMessage,
     modifier: Modifier = Modifier,
-    announceChanges: Boolean = true,
 ) {
     val colors = LocalAFColors.current
-    val (bg, fg, border) = when (kind) {
+    val (bg, fg, border) = when (message.kind) {
         BannerKind.SUCCESS -> Triple(colors.successBackground, colors.successForeground, colors.successForeground.copy(alpha = 0.25f))
         BannerKind.ERROR -> Triple(colors.errorBackground, colors.errorForeground, colors.errorBorder)
         BannerKind.NOTE -> Triple(colors.noteBackground, colors.noteForeground, colors.noteForeground.copy(alpha = 0.25f))
@@ -264,7 +307,7 @@ fun AFBanner(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (announceChanges) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
+            .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(10.dp),
         color = bg,
         border = BorderStroke(1.dp, border),
@@ -274,7 +317,7 @@ fun AFBanner(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = text,
+                text = message.text,
                 color = fg,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -300,30 +343,6 @@ fun AFPrimaryButton(
             contentColor = colors.primaryButtonForeground,
             disabledContainerColor = colors.windowBorder,
             disabledContentColor = colors.mutedText,
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-    ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-@Composable
-fun AFSecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = LocalAFColors.current
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.windowBorder),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.secondaryButtonBackground,
-            contentColor = colors.primaryInk,
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     ) {

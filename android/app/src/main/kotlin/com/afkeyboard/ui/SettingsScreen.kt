@@ -3,17 +3,12 @@ package com.afkeyboard.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -39,7 +34,10 @@ import com.afkeyboard.settings.AppSettings
 import com.afkeyboard.settings.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -51,41 +49,30 @@ fun SettingsScreen(
 ) {
     val colors = LocalAFColors.current
     val scope = rememberCoroutineScope()
+    val saveMutex = remember { Mutex() }
 
     // remember, not rememberSaveable: Android writes saved state to storage, and these are keys.
     var deepgram by remember { mutableStateOf("") }
     var groq by remember { mutableStateOf("") }
     var checkResult by remember { mutableStateOf<ApiKeyCheckResult?>(null) }
-    var keyBanner by remember { mutableStateOf<Pair<String, BannerKind>?>(null) }
+    var keyBanner by remember { mutableStateOf<BannerMessage?>(null) }
     var checking by remember { mutableStateOf(false) }
 
     var appSettings by remember { mutableStateOf(AppSettings.DEFAULT) }
     var settingsLoaded by remember { mutableStateOf(false) }
+    var feedbackBanner by remember { mutableStateOf<BannerMessage?>(null) }
 
     LaunchedEffect(apiKeySettings, settingsStore) {
         apiKeySettings.load()?.let {
             deepgram = it.deepgram
             groq = it.groq
-            keyBanner = "Your keys are saved." to BannerKind.SUCCESS
+            keyBanner = BannerMessage("Your keys are saved.", BannerKind.SUCCESS)
         }
         appSettings = withContext(Dispatchers.IO) { settingsStore.load() }
         settingsLoaded = true
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.primaryInk,
-            modifier = Modifier.semantics { heading() },
-        )
-
+    AFScreenColumn(title = "Settings", modifier = modifier) {
         AFCard {
             Text(
                 text = "API keys",
@@ -119,29 +106,27 @@ fun SettingsScreen(
                 onClick = {
                     checking = true
                     checkResult = null
-                    keyBanner = "Checking keys…" to BannerKind.NOTE
+                    keyBanner = BannerMessage("Checking keys…", BannerKind.NOTE)
                     scope.launch {
                         keyBanner = try {
                             val checked = apiKeySettings.checkAndSave(deepgram, groq)
                             checkResult = checked
                             if (checked.accepted) {
                                 onKeysSaved()
-                                "Your keys are saved." to BannerKind.SUCCESS
+                                BannerMessage("Your keys are saved.", BannerKind.SUCCESS)
                             } else {
-                                "Not saved. Both keys have to be accepted first." to BannerKind.ERROR
+                                BannerMessage("Not saved. Both keys have to be accepted first.", BannerKind.ERROR)
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) { // storage or Android Keystore
-                            "Couldn't save the keys on this phone." to BannerKind.ERROR
+                            BannerMessage("Couldn't save the keys on this phone.", BannerKind.ERROR)
                         }
                         checking = false
                     }
                 },
             )
-            keyBanner?.let { (message, kind) ->
-                AFBanner(text = message, kind = kind)
-            }
+            keyBanner?.let { AFBanner(it) }
         }
 
         AFCard {
@@ -160,13 +145,24 @@ fun SettingsScreen(
                         enabled = settingsLoaded,
                         role = Role.Switch,
                         onValueChange = { enabled ->
+                            val previous = appSettings
                             val updated = appSettings.copy(vibrationEnabled = enabled)
                             appSettings = updated
-                            scope.launch(Dispatchers.IO) {
-                                try {
-                                    settingsStore.save(updated)
-                                } catch (_: Exception) {
-                                    // Unwritable storage leaves the UI in sync with the attempt without crashing.
+                            feedbackBanner = null
+                            scope.launch {
+                                val saved = withContext(NonCancellable + Dispatchers.IO) {
+                                    saveMutex.withLock {
+                                        try {
+                                            settingsStore.save(updated)
+                                            true
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                    }
+                                }
+                                if (!saved) {
+                                    appSettings = previous
+                                    feedbackBanner = BannerMessage("Couldn't save the vibration setting.", BannerKind.ERROR)
                                 }
                             }
                         },
@@ -202,6 +198,7 @@ fun SettingsScreen(
                     ),
                 )
             }
+            feedbackBanner?.let { AFBanner(it) }
         }
     }
 }
@@ -214,7 +211,6 @@ private fun KeyField(
     enabled: Boolean,
     onChange: (String) -> Unit,
 ) {
-    val colors = LocalAFColors.current
     val isError = status == KeyCheckStatus.REJECTED
     OutlinedTextField(
         value = value,
@@ -227,15 +223,7 @@ private fun KeyField(
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.inputBackground,
-            unfocusedContainerColor = colors.inputBackground,
-            focusedBorderColor = colors.primaryInk,
-            unfocusedBorderColor = colors.inputBorder,
-            errorBorderColor = colors.errorBorder,
-            errorSupportingTextColor = colors.errorForeground,
-            errorLabelColor = colors.errorForeground,
-        ),
+        colors = afTextFieldColors(),
     )
 }
 

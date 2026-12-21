@@ -1,16 +1,10 @@
 package com.afkeyboard.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,13 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.afkeyboard.pipeline.Keyterms
 import com.afkeyboard.settings.VocabularyStore
 import kotlinx.coroutines.CancellationException
@@ -40,49 +34,44 @@ fun VocabularyScreen(
     val colors = LocalAFColors.current
     val scope = rememberCoroutineScope()
 
-    var text by remember { mutableStateOf("") }
-    var loaded by remember { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var loaded by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var fileUnreadable by remember { mutableStateOf(false) }
-    var fileOverLimit by remember { mutableStateOf(false) }
+    var fileUnreadable by rememberSaveable { mutableStateOf(false) }
+    var fileOverLimit by rememberSaveable { mutableStateOf(false) }
     var showSaved by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(vocabularyStore) {
-        val saved = withContext(Dispatchers.IO) { vocabularyStore.read() }
-        fileUnreadable = saved == null
-        fileOverLimit = saved != null && Keyterms.tokensOverLimit(saved) > 0
-        text = saved?.joinToString("\n").orEmpty()
-        loaded = true
+        if (!loaded) {
+            val saved = withContext(Dispatchers.IO) { vocabularyStore.read() }
+            fileUnreadable = saved == null
+            fileOverLimit = saved != null && Keyterms.tokensOverLimit(saved) > 0
+            text = saved?.joinToString("\n").orEmpty()
+            loaded = true
+        }
     }
 
     val terms = remember(text) { Keyterms.parse(text) }
     val used = remember(terms) { Keyterms.tokenCount(terms) }
     val over = remember(terms) { Keyterms.tokensOverLimit(terms) }
 
-    val banner: Pair<String, BannerKind>? = when {
-        over > 0 -> overLimitMessage(over, fileOverLimit) to BannerKind.ERROR
-        saveError != null -> saveError!! to BannerKind.ERROR
-        fileUnreadable -> "Your saved Vocabulary file couldn't be read, so Dictation is using an empty list. Saving replaces the file." to BannerKind.ERROR
-        fileOverLimit -> "Your saved Vocabulary file is too long, so Dictation is using an empty list until you save this trimmed list." to BannerKind.NOTE
-        showSaved -> "Saved — applies on your next Dictation." to BannerKind.SUCCESS
+    val banner: BannerMessage? = when {
+        over > 0 -> BannerMessage(overLimitMessage(over, fileOverLimit), BannerKind.ERROR)
+        saveError != null -> BannerMessage(saveError!!, BannerKind.ERROR)
+        fileUnreadable -> BannerMessage(
+            "Your saved Vocabulary file couldn't be read, so Dictation is using an empty list. Saving replaces the file.",
+            BannerKind.ERROR,
+        )
+        fileOverLimit -> BannerMessage(
+            "Your saved Vocabulary file is too long, so Dictation is using an empty list until you save this trimmed list.",
+            BannerKind.NOTE,
+        )
+        showSaved -> BannerMessage("Saved — applies on your next Dictation.", BannerKind.SUCCESS)
         else -> null
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = "Vocabulary",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.primaryInk,
-            modifier = Modifier.semantics { heading() },
-        )
-
+    AFScreenColumn(title = "Vocabulary", modifier = modifier) {
         AFCard {
             Text(
                 text = "Names and words speech-to-text should listen for",
@@ -110,14 +99,7 @@ fun VocabularyScreen(
                 isError = over > 0,
                 minLines = 6,
                 maxLines = 14,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.inputBackground,
-                    unfocusedContainerColor = colors.inputBackground,
-                    focusedBorderColor = colors.primaryInk,
-                    unfocusedBorderColor = colors.inputBorder,
-                    errorBorderColor = colors.errorBorder,
-                    errorLabelColor = colors.errorForeground,
-                ),
+                colors = afTextFieldColors(),
             )
 
             Row(
@@ -168,9 +150,7 @@ fun VocabularyScreen(
                 },
             )
 
-            banner?.let { (message, kind) ->
-                AFBanner(text = message, kind = kind)
-            }
+            banner?.let { AFBanner(it) }
         }
     }
 }

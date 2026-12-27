@@ -14,7 +14,7 @@ public sealed class KeyboardHook : IDisposable
     private const uint LLKHF_INJECTED = 0x10;
 
     private readonly SynchronizationContext _owner;
-    private readonly Action<TriggerEvent> _onKey; // KeyDown, KeyUp (chosen Trigger key) or Esc
+    private readonly Action<TriggerEvent, long> _onKey; // KeyDown, KeyUp (chosen Trigger key) or Esc, and when the key moved
     private readonly TriggerKeyFilter _filter;
     private readonly HookProc _proc; // kept in a field so the GC never collects the delegate Windows calls
     private readonly Thread _thread;
@@ -24,7 +24,7 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>Set by the owner while a Dictation is active: only then is Esc swallowed and reported.</summary>
     public volatile bool SwallowEsc;
 
-    public KeyboardHook(Action<TriggerEvent> onKey, TriggerKey triggerKey = TriggerKey.RightAlt)
+    public KeyboardHook(Action<TriggerEvent, long> onKey, TriggerKey triggerKey = TriggerKey.RightAlt)
     {
         _owner = SynchronizationContext.Current ?? throw new InvalidOperationException("Create the hook on the UI thread");
         _onKey = onKey;
@@ -62,18 +62,25 @@ public sealed class KeyboardHook : IDisposable
         var isUp = message is WM_KEYUP or WM_SYSKEYUP;
         var isInjected = (key.Flags & LLKHF_INJECTED) != 0;
 
+        // The time is read here, not in the posted callback: a busy owner thread runs that late.
+        return Process(key.VkCode, isDown, isUp, isInjected, Environment.TickCount64) ? 1 : CallNextHookEx(0, code, message, ref key);
+    }
+
+    /// <summary>Routes one key event and returns whether to swallow it. Public so tests can press keys: the hook ignores injected ones.</summary>
+    public bool Process(uint vkCode, bool isDown, bool isUp, bool isInjected, long at)
+    {
         var gen = Volatile.Read(ref _generation);
-        var decision = _filter.Process(key.VkCode, isDown, isUp, isInjected, SwallowEsc);
+        var decision = _filter.Process(vkCode, isDown, isUp, isInjected, SwallowEsc);
         if (decision.Event is { } triggerEvent)
         {
             _owner.Post(_ =>
             {
                 if (triggerEvent == TriggerEvent.Esc || Volatile.Read(ref _generation) == gen)
-                    _onKey(triggerEvent);
+                    _onKey(triggerEvent, at);
             }, null);
         }
 
-        return decision.Swallow ? 1 : CallNextHookEx(0, code, message, ref key);
+        return decision.Swallow;
     }
 
     public void Dispose()

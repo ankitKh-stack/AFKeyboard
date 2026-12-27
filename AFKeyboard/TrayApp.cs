@@ -129,7 +129,10 @@ internal sealed class TrayApp : ApplicationContext
         return saveError;
     }
 
-    private void OnTrigger(TriggerEvent e)
+    private void OnTrigger(TriggerEvent e) => OnTrigger(e, Environment.TickCount64);
+
+    /// <param name="at">When it happened. For keys that is when the key moved: starting the mic can block this thread and delay the next event.</param>
+    private void OnTrigger(TriggerEvent e, long at)
     {
         if (e == TriggerEvent.KeyDown) _isKeyPressed = true;
         else if (e == TriggerEvent.KeyUp) _isKeyPressed = false;
@@ -146,7 +149,7 @@ internal sealed class TrayApp : ApplicationContext
             }
         }
 
-        foreach (var action in _trigger.Handle(e, Environment.TickCount64))
+        foreach (var action in _trigger.Handle(e, at))
         {
             switch (action)
             {

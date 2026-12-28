@@ -1063,21 +1063,31 @@ class DictationTest {
     }
 
     @Test
-    fun `microphone level rises with speech and resets to zero when listening ends`() = phone { phone ->
+    fun `microphone level ignores room noise, rises with speech and resets to zero when listening ends`() = phone { phone ->
+        fun send(amplitude: Int) = phone.audio.trySend(ShortArray(320) { (if (it % 2 == 0) amplitude else -amplitude).toShort() })
         phone.dictation.press()
         advanceTimeBy(450)
-        phone.audio.trySend(shortArrayOf(0, 0, 0))
-        phone.audio.trySend(shortArrayOf(600, -600))
-        phone.audio.trySend(shortArrayOf(12_000, -12_000))
+        send(0) // a microphone can start with empty audio, which must not count as the room's noise
+        repeat(100) { send(if (it % 3 == 0) 300 else 200) } // a noisy room, peaking as loud as quiet speech
         runCurrent()
+        assertTrue("noise moved the bars: ${phone.levels.max()}", phone.levels.all { it == 0f })
 
-        val silence = phone.levels[0]
-        val quiet = phone.levels[1]
-        val loud = phone.levels[2]
-        assertEquals(0f, silence, 0.001f)
+        send(1_000)
+        send(12_000)
+        runCurrent()
+        val (quiet, loud) = phone.levels.takeLast(2)
         assertTrue("expected quiet > 0, was $quiet", quiet > 0f && quiet < loud)
         assertTrue("expected loud <= 1, was $loud", loud in 0.5f..1f)
 
+        send(200)
+        runCurrent()
+        assertEquals(0f, phone.levels.last(), 0.001f)
+
+        repeat(200) { send(1_000) } // a fan starts: the bars settle again
+        runCurrent()
+        assertEquals(0f, phone.levels.last(), 0.001f)
+
+        send(12_000)
         phone.dictation.cancel()
         phone.dictation.release()
         runCurrent()

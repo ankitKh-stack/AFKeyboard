@@ -17,6 +17,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
@@ -209,7 +210,10 @@ class BubbleService : AccessibilityService() {
         updateField()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) = updateField() // only ever "windows changed"
+    /** Only ever "windows changed". Dragging the bubble sends a stream of moves, which can't open or close the keyboard. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.windowChanges != AccessibilityEvent.WINDOWS_CHANGE_BOUNDS) updateField()
+    }
     override fun onInterrupt() {}
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -369,6 +373,9 @@ class BubbleService : AccessibilityService() {
                 bubbleView.background = keycapBackground(d, palette.errorFill, palette.errorBorder, null, 14f, 0f)
             }
         }
+
+        // Messages stay solid so their text is readable over any app.
+        layoutParams.alpha = if (bubble.look == Look.READY || bubble.look.active) BUBBLE_ALPHA else 1f
 
         val showCancel = bubble.look.active
         cancelView.visibility = if (showCancel) View.VISIBLE else View.GONE
@@ -570,6 +577,7 @@ class BubbleService : AccessibilityService() {
         var dragStartX = 0
         var dragStartY = 0
         var dragging = false
+        lateinit var screen: ScreenArea // read once per gesture: asking the system on every move makes the drag stutter
         setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -577,6 +585,7 @@ class BubbleService : AccessibilityService() {
                     downRawY = event.rawY
                     dragStartX = bubbleX
                     dragStartY = bubbleY
+                    screen = screenArea()
                     dragging = false
                     overCancel = false
                     dictation.press()
@@ -588,8 +597,8 @@ class BubbleService : AccessibilityService() {
                         dragging = true
                         bubbleX = (dragStartX + dx).toInt()
                         bubbleY = (dragStartY + dy).toInt()
-                        clampPosition()
-                        applyLayout()
+                        clampPosition(screen)
+                        applyLayout(screen)
                     } else if (cancelView.visibility == View.VISIBLE) {
                         overCancel = isOverCancel(event.rawX, event.rawY)
                     }
@@ -680,6 +689,8 @@ class BubbleService : AccessibilityService() {
     ).apply {
         gravity = Gravity.TOP or Gravity.START
         fitInsetsTypes = 0 // screenArea() already subtracts systemBars + displayCutout
+        // Otherwise Android animates every step of a drag, so the bubble lags behind the finger. Android 13 has no switch for it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) setCanPlayMoveAnimation(false)
     }
 
     private fun screenArea(): ScreenArea {
@@ -709,20 +720,19 @@ class BubbleService : AccessibilityService() {
         prefs.edit().putInt(KEY_X, bubbleX).putInt(KEY_Y, bubbleY).apply()
     }
 
-    private fun clampPosition() {
+    private fun clampPosition(screen: ScreenArea = screenArea()) {
         val (clampedX, clampedY) = BubbleLayout.clampAnchor(
             bubbleX = bubbleX,
             bubbleY = bubbleY,
             idleSize = dp(BUBBLE_SIZE_DP),
-            screen = screenArea(),
+            screen = screen,
             margin = dp(SCREEN_MARGIN_DP),
         )
         bubbleX = clampedX
         bubbleY = clampedY
     }
 
-    private fun applyLayout() {
-        val screen = screenArea()
+    private fun applyLayout(screen: ScreenArea = screenArea()) {
         val idleSize = dp(BUBBLE_SIZE_DP)
         val gap = dp(ACCESSORY_GAP_DP)
         val margin = dp(SCREEN_MARGIN_DP)
@@ -802,5 +812,6 @@ class BubbleService : AccessibilityService() {
         const val ACCESSORY_SIZE_DP = 48
         const val ACCESSORY_GAP_DP = 8
         const val SCREEN_MARGIN_DP = 8
+        const val BUBBLE_ALPHA = 0.8f
     }
 }

@@ -13,8 +13,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.log10
 
 /** STARTING is a press whose first audio hasn't arrived yet, so nothing is heard. */
 enum class Look(val active: Boolean, val capturing: Boolean = false, val retryable: Boolean = false) {
@@ -316,6 +314,7 @@ class Dictation(
     /** Goes on for a moment after release, so the last word isn't cut off. */
     private suspend fun record(): List<ShortArray> {
         val chunks = mutableListOf<ShortArray>()
+        val meter = SpeechMeter()
         try {
             coroutineScope {
                 val captureScope = this
@@ -327,7 +326,7 @@ class Dictation(
                             become(Look.LISTENING)
                             capJob = captureScope.launch { countDownToCap { collector?.cancel() } }
                         }
-                        if (bubble.look == Look.LISTENING) onLevel(chunkLevel(it))
+                        if (bubble.look == Look.LISTENING) onLevel(meter.level(it))
                         emit(it)
                         if (released) samplesLeft -= it.size
                         samplesLeft > 0
@@ -392,17 +391,6 @@ class Dictation(
         // 200 ms. On the A54 audio arrives 38-45 ms after it was spoken, and people let go as the word ends.
         const val LAST_WORD_SAMPLES = SAMPLE_RATE / 5
         val LINE_BREAKS = Regex("[\\r\\n]+")
-
-        // Peak on a -50..0 dB scale, matching Windows Pill.LevelToBar so speech fills the bars.
-        fun chunkLevel(chunk: ShortArray): Float {
-            var peak = 0
-            for (sample in chunk) {
-                val level = abs(sample.toInt())
-                if (level > peak) peak = level
-            }
-            if (peak <= 0) return 0f
-            return ((20f * log10(peak / 32768f) + 50f) / 50f).coerceIn(0f, 1f)
-        }
 
         fun isPassword(inputType: Int) = inputType and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION) in setOf(
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,

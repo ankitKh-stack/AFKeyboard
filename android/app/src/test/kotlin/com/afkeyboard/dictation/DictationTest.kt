@@ -118,9 +118,19 @@ class DictationTest {
     fun `hold, speak, release inserts the Cleaned Text`() = phone { phone ->
         holdAndSpeak(phone)
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
         assertFalse(phone.micOpen)
+    }
+
+    @Test
+    fun `two Dictations in a row have a space between them`() = phone { phone ->
+        phone.http.groq = { HttpAnswer(200, cleaned("First one.")) }
+        holdAndSpeak(phone)
+        phone.http.groq = { HttpAnswer(200, cleaned("Second one.")) }
+        holdAndSpeak(phone)
+
+        assertEquals("First one. Second one. ", phone.inserted.joinToString(""))
     }
 
     @Test
@@ -129,7 +139,7 @@ class DictationTest {
 
         holdAndSpeak(phone)
 
-        assertEquals(listOf("One. Two. Three."), phone.inserted)
+        assertEquals(listOf("One. Two. Three. "), phone.inserted)
     }
 
     @Test
@@ -266,7 +276,7 @@ class DictationTest {
 
             holdAndSpeak(phone)
 
-            assertEquals(name, listOf("The build is failing."), phone.inserted)
+            assertEquals(name, listOf("The build is failing. "), phone.inserted)
             assertEquals(name, 2, dgTries)
             assertEquals(name, 2, groqTries)
         }
@@ -294,7 +304,7 @@ class DictationTest {
             phone.arrange()
             holdAndSpeak(phone)
 
-            assertEquals(name, listOf("um the build is failing"), phone.inserted)
+            assertEquals(name, listOf("um the build is failing "), phone.inserted)
             assertEquals(name, NOT_CLEANED, phone.bubble.look)
             assertFalse(name, phone.recovery.canRetry)
             assertTrue(name, phone.recovery.canCopy)
@@ -334,7 +344,7 @@ class DictationTest {
         for (peak in listOf<Short>(197, -197)) phone { phone -> // 0.006 of full scale
             holdWithPeak(phone, peak)
 
-            assertEquals(listOf("The build is failing."), phone.inserted)
+            assertEquals(listOf("The build is failing. "), phone.inserted)
         }
     }
 
@@ -379,7 +389,7 @@ class DictationTest {
 
         holdAndSpeakFor(phone, 5_000)
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(listOf(NO_CONNECTION, STARTING, LISTENING, THINKING, READY), phone.looks.takeLast(5))
     }
 
@@ -403,7 +413,7 @@ class DictationTest {
         advanceTimeBy(1_001)
 
         assertEquals(1, phone.micOpened)
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
     }
 
     @Test
@@ -484,7 +494,7 @@ class DictationTest {
 
         assertEquals(Bubble(false, COPIED_FIELD_CHANGED), phone.bubble)
         assertEquals(emptyList<String>(), phone.inserted)
-        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(listOf("The build is failing. "), phone.copied)
     }
 
     @Test
@@ -506,7 +516,7 @@ class DictationTest {
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
         assertFalse(phone.micOpen)
     }
@@ -629,7 +639,7 @@ class DictationTest {
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
     }
 
     @Test
@@ -663,7 +673,7 @@ class DictationTest {
         advanceTimeBy(1) // 120 s after listening began
         runCurrent()
         assertFalse(phone.micOpen)
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(Bubble(true, READY, countdown = null), phone.bubble)
     }
 
@@ -677,7 +687,7 @@ class DictationTest {
         advanceTimeBy(120_000)
         runCurrent()
         assertFalse(phone.micOpen)
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
 
         phone.dictation.release()
         runCurrent()
@@ -695,7 +705,7 @@ class DictationTest {
         runCurrent()
 
         assertFalse(phone.micOpen)
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(listOf(READY, STARTING, LISTENING, THINKING, READY), phone.looks)
 
         phone.dictation.release()
@@ -724,7 +734,7 @@ class DictationTest {
         phone.dictation.interrupt()
         advanceTimeBy(1_001)
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
     }
 
     @Test
@@ -743,7 +753,7 @@ class DictationTest {
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(emptyList<String>(), phone.copied)
         assertEquals(READY, phone.bubble.look)
     }
@@ -763,7 +773,7 @@ class DictationTest {
             advanceTimeBy(1_001)
 
             assertEquals(name, emptyList<String>(), phone.inserted)
-            assertEquals(name, listOf("The build is failing."), phone.copied)
+            assertEquals(name, listOf("The build is failing. "), phone.copied)
             assertEquals(name, Bubble(true, COPIED_FIELD_CHANGED), phone.bubble)
 
             advanceTimeBy(2_001)
@@ -779,7 +789,7 @@ class DictationTest {
         phone.dictation.onField(TEXT, keyboardOpen = true, field = "chat-a")
         advanceTimeBy(1_001)
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(emptyList<String>(), phone.copied)
         assertEquals(READY, phone.bubble.look)
     }
@@ -805,7 +815,7 @@ class DictationTest {
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
     }
 
     @Test
@@ -828,7 +838,7 @@ class DictationTest {
         holdAndSpeak(phone)
 
         assertEquals(emptyList<String>(), phone.inserted)
-        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(listOf("The build is failing. "), phone.copied)
         assertEquals(Bubble(true, COPIED), phone.bubble)
 
         advanceTimeBy(2_001)
@@ -868,7 +878,7 @@ class DictationTest {
         phone.dictation.retry(copyOnly = false)
         runCurrent()
 
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(emptyList<String>(), phone.copied)
         assertEquals(READY, phone.bubble.look)
         assertFalse(phone.recovery.canRetry)
@@ -887,7 +897,7 @@ class DictationTest {
         runCurrent()
 
         assertEquals(emptyList<String>(), phone.inserted)
-        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(listOf("The build is failing. "), phone.copied)
         assertEquals(COPIED_FIELD_CHANGED, phone.bubble.look)
         assertFalse(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
@@ -905,7 +915,7 @@ class DictationTest {
         runCurrent()
 
         assertEquals(emptyList<String>(), phone.inserted)
-        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(listOf("The build is failing. "), phone.copied)
         assertEquals(COPIED, callbackResult)
         assertFalse(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
@@ -920,7 +930,7 @@ class DictationTest {
         holdAndSpeak(phone)
         assertTrue(phone.recovery.canCopy)
         assertTrue(phone.dictation.copyLast())
-        assertEquals(listOf("The build is failing."), phone.copied)
+        assertEquals(listOf("The build is failing. "), phone.copied)
     }
 
     @Test
@@ -972,7 +982,7 @@ class DictationTest {
         phone.http.groq = { HttpAnswer(200, cleaned("Recovered.")) }
         phone.dictation.retry(copyOnly = false)
         runCurrent()
-        assertEquals(listOf("The build is failing.", "Recovered."), phone.inserted)
+        assertEquals(listOf("The build is failing. ", "Recovered. "), phone.inserted)
         assertFalse(phone.recovery.canRetry)
         assertTrue(phone.recovery.canCopy)
 
@@ -1087,7 +1097,7 @@ class DictationTest {
         phone.dictation.tap()
         phone.audio.trySend(ShortArray(LAST_WORD))
         runCurrent()
-        assertEquals(listOf("The build is failing."), phone.inserted)
+        assertEquals(listOf("The build is failing. "), phone.inserted)
         assertEquals(READY, phone.bubble.look)
 
         // Tap while starting discards cleanly

@@ -93,7 +93,7 @@ Keep one `HttpClient` for the app's lifetime (keep-alive, as ticket 06 measured)
 2. **Before inserting:**
    - **Focus changed** (a different foreground window now): don't insert. Copy to the clipboard; pill "Copied, window changed".
    - **Target is elevated** (its process integrity level is above the app's): don't insert. Copy to the clipboard; pill "Copied, press Ctrl+V". The app never runs as admin.
-3. **Otherwise paste it:** replace any line break with a space, snapshot every clipboard format, put the text on the clipboard (marked to stay out of Win+V history and the cloud clipboard), send Ctrl+V with `SendInput`, wait 500 ms, then restore the snapshot. Typing with `KEYEVENTF_UNICODE` was dropped: Windows 11 Notepad garbles any fast burst of typed input (see [ticket 14](issues/14-insertion-method.md)).
+3. **Otherwise paste it:** replace any line break with a space, add a space at the end so the next Dictation doesn't run into it, snapshot every clipboard format, put the text on the clipboard (marked to stay out of Win+V history and the cloud clipboard), send Ctrl+V with `SendInput`, wait 500 ms, then restore the snapshot. Typing with `KEYEVENTF_UNICODE` was dropped: Windows 11 Notepad garbles any fast burst of typed input (see [ticket 14](issues/14-insertion-method.md)).
 4. The pill disappears on success.
 
 ## 7. Feedback: overlay pill, sounds, tray

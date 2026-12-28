@@ -13,10 +13,18 @@ public sealed class InserterTests
     {
         var data = Inserter.PasteData("a\r\nb\n😀");
 
-        Assert.Equal("a b 😀", data.GetData(DataFormats.UnicodeText));
+        Assert.Equal("a b 😀 ", data.GetData(DataFormats.UnicodeText));
         foreach (var format in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
             Assert.Equal(new byte[4], ((MemoryStream)data.GetData(format)!).ToArray()); // DWORD 0 = not allowed
         Assert.True(data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing"));
+    }
+
+    [Fact]
+    public void Two_Dictations_pasted_in_a_row_have_a_space_between_them()
+    {
+        var pasted = string.Concat(new[] { "First one.", "Second one." }.Select(text => Inserter.PasteData(text).GetData(DataFormats.UnicodeText)));
+
+        Assert.Equal("First one. Second one. ", pasted);
     }
 
     [Fact]

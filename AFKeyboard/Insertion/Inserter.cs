@@ -76,11 +76,11 @@ public static partial class Inserter
         }
     }
 
-    /// <summary>The text to paste, with line breaks as spaces (a pasted line break would act as Enter) and kept out of Win+V history and the cloud clipboard.</summary>
+    /// <summary>The text to paste, with line breaks as spaces (a pasted line break would act as Enter), a space after it so the next Dictation doesn't run into it, and kept out of Win+V history and the cloud clipboard.</summary>
     public static DataObject PasteData(string text)
     {
         var data = new DataObject();
-        data.SetData(DataFormats.UnicodeText, LineBreak().Replace(text, " "));
+        data.SetData(DataFormats.UnicodeText, LineBreak().Replace(text, " ") + " ");
         data.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4]));
         data.SetData("CanUploadToCloudClipboard", new MemoryStream(new byte[4]));
         data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));

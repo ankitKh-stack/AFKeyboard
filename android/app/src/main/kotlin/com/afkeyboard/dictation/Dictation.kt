@@ -292,7 +292,7 @@ class Dictation(
             }
         }
         val text = result.cleanedText ?: result.rawTranscript
-        val clean = text.replace(LINE_BREAKS, " ") // a line break could act as Enter
+        val clean = text.replace(LINE_BREAKS, " ") + " " // a line break could act as Enter; the space keeps the next Dictation apart
         failedAudio = null
         failedTargetField = null
         lastText = clean
